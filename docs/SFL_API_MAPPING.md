@@ -1,48 +1,58 @@
+---
+atualizado: 2026-12-17
+---
+
 # Documentação: Mapeamento da API Oficial Sunflower Land
 
-Esta documentação descreve o mapeamento da estrutura JSON recebida da API Oficial (`api.sunflower-land.com`) vs o que era usado na API pública (`sfl.world`), e como o `sfltrade` extrai essas informações.
+Esta documentação descreve o mapeamento da estrutura JSON recebida da API Oficial (`api.sunflower-land.com`) vs o agregador público (`sfl.world`), e como o `SflTrade` extrai essas informações.
 
 ## Como funciona a Orquestração (Dual-API)
 
-O nosso sistema já está configurado para **sempre preferir a API Oficial** se a API Key for fornecida. 
-O fluxo no arquivo `src/services/api.js` (`fetchFarmDataSmart`) funciona assim:
-1. Checa se o usuário forneceu a API Key (começada com `sfl.`).
-2. Se sim, chama a API Oficial usando o Cloudflare Worker para burlar o CORS (`fetchOfficialFarmData`).
-3. Se a chave estiver ausente, expirar, ou o servidor oficial cair, o código **automaticamente** faz um "fallback" e tenta puxar as informações públicas via `sfl.world` (`fetchPublicLandData`).
+O sistema está configurado para **sempre preferir a API Oficial** se a API Key (`sfl.ey...`) for fornecida.
+O fluxo no arquivo `src/services/api.ts` (`fetchFarmDataSmart`) funciona assim:
+1. Checa se o usuário forneceu uma API Key válida (iniciada com `sfl.`).
+2. Se sim, chama `GET https://api.sunflower-land.com/community/farms/{id}` através do proxy seguro (Supabase Edge Function `proxy-sfl-api`, que substituiu o Cloudflare Worker em 2026-10-04) via `fetchOfficialFarmData`.
+3. Se a chave estiver ausente, expirar (`401` quando VIP/nível 50+ deixa de valer), ou a API oficial falhar, o código **automaticamente** faz fallback para `sfl.world/api/v1.1/land/{farmId}` (`fetchPublicLandData`).
 
 ---
 
-## Mapeamento de Dados
+## Metadados na Raiz da Resposta Oficial (`/community/farms/{id}`)
 
-A função `normalizeFarmResponse(rawData, source)` no arquivo `api.js` é a responsável por ler as duas APIs e montar um objeto padrão que a interface do React entende.
+Além do objeto `farm`, a resposta oficial inclui metadados úteis na raiz:
 
-### 1. Dados Financeiros (Moedas, Gemas, etc)
-Na API Oficial, todos os dados ficam dentro da raiz `farm`. A API pública tinha formatos variados.
-
-| Dado | JSON Oficial (api.sunflower-land.com) | Como extraímos no SFL Trade |
+| Campo Raiz | Tipo | Descrição |
 | :--- | :--- | :--- |
-| **Moedas (Coins)** | `farm.coins` | `rawData.farm.coins` |
-| **SFL Balance** | `farm.balance` | `parseFloat(rawData.farm.balance)` |
-| **Gemas (Gems)** | `farm.inventory["Gem"]` | `rawData.farm.inventory?.Gem` |
-| **Marcas (Marks)** | `farm.inventory["Mark"]` | `rawData.farm.inventory?.Mark` |
-| **Charme (Love Charm)** | `farm.inventory["Love Charm"]` | `rawData.farm.inventory?.['Love Charm']` |
-| **Alegria (Cheer)** | `farm.inventory["Cheer"]` | `rawData.farm.inventory?.Cheer` |
+| `id` | `number` | Account ID da fazenda |
+| `nft_id` / `nftId` | `number` | NFT ID da fazenda (quando vinculada) |
+| `isBlacklisted` | `boolean` | Indica se a conta está em blacklist |
+| `updatedAt` | `string` (ISO 8601) | Timestamp do último save real (permite pular reprocessamento quando não mudou) |
+| `farm` | `object` | Estado completo da fazenda |
 
-**Nota:** Os valores de **Charme** e **Alegria** não ficavam explícitos antigamente, mas na API Oficial eles são tratados como **itens do inventário**.
+---
+
+## Mapeamento de Dados (`normalizeFarmResponse` em `src/services/api.ts`)
+
+### 1. Dados Financeiros (Moedas, Gemas, etc.)
+Na API Oficial, os dados da fazenda ficam dentro da raiz `farm`.
+
+| Dado | JSON Oficial (`api.sunflower-land.com`) | Como extraímos no SflTrade |
+| :--- | :--- | :--- |
+| **Moedas (Coins)** | `farm.coins` | `f.coins` |
+| **Saldo SFL / FLOWER** | `farm.balance` | `parseFloat(f.balance)` |
+| **Gemas (Gems)** | `farm.inventory["Gem"]` | `f.inventory?.Gem` |
+| **Marcas (Marks)** | `farm.inventory["Mark"]` | `f.inventory?.Mark` |
+| **Charme (Love Charm)** | `farm.inventory["Love Charm"]` | `f.inventory?.['Love Charm']` |
+| **Alegria (Cheer)** | `farm.inventory["Cheer"]` | `f.inventory?.Cheer` |
 
 ### 2. Dados da Ilha e Perfil
-| Dado | JSON Oficial | SFL Trade |
+| Dado | JSON Oficial | SflTrade |
 | :--- | :--- | :--- |
-| **Tipo de Ilha** | `farm.island.type` | `rawData.farm.island.type` |
-| **Status VIP** | `farm.inventory["Gold Pass"]` | `Boolean(rawData.farm.inventory?.['Gold Pass'])` |
-| **Inventário (Seeds)** | `farm.inventory` | `rawData.farm.inventory` |
+| **Tipo de Ilha** | `farm.island.type` | `f.island.type` |
+| **Status VIP** | `farm.inventory["Gold Pass"]` / `farm.vip` | `Boolean(f.inventory?.['Gold Pass'])` / `f.vip` |
+| **Inventário / NFTs** | `farm.inventory`, `farm.collectibles`, `farm.wardrobe` | Unificados em `fullInventory` em `normalizeFarmResponse` |
 
 ### 3. Dados do Personagem (Bumpkin)
-O grande desafio da API Oficial é o nível do Bumpkin. 
-
-| Dado | JSON Oficial | Problema Encontrado |
+| Dado | JSON Oficial | Tratamento no SflTrade |
 | :--- | :--- | :--- |
-| **Experiência (XP)** | `farm.bumpkin.experience` | Vem como um número enorme (ex: `26226477.98`). |
-| **Nível (Level)** | ❌ *Não existe!* | A API oficial não retorna o nível pronto. |
-
-**Atenção:** A API do `sfl.world` fazia um cálculo interno com a XP e retornava o `level` mastigado (ex: Nível 22). **A API Oficial não retorna o Nível do Bumpkin**, ela só retorna a Experiência (`experience`). Atualmente o app vai exibir `Nível 1` porque não acha o atributo `level` no JSON da oficial. Precisamos implementar a fórmula matemática de XP -> Level dentro do nosso código.
+| **Experiência (XP)** | `farm.bumpkin.experience` | Número acumulado (ex: `26226477.98`) |
+| **Nível (Level)** | ❌ *Não vem pronto na API Oficial* | Calculado localmente em `src/services/api.ts` via `getBumpkinLevel(f.bumpkin.experience)` |

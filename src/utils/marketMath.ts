@@ -165,3 +165,60 @@ export function calculateNetProceeds(grossSfl: number | null | undefined, taxRat
   return Number((grossSfl * (1 - safeTax)).toFixed(4));
 }
 
+export interface FlipOpportunity {
+  bestOffer: number;
+  floorAsk: number;
+  taxRate: number;
+  netSaleSfl: number;
+  grossSpreadPct: number;
+  netProfitSfl: number;
+  netRoiPct: number;
+  breakEvenSellSfl: number;
+  status: 'profitable' | 'thin' | 'unprofitable';
+}
+
+/**
+ * Evaluates a marketplace flip opportunity: buying via Offer (bestOffer)
+ * and reselling at Floor Listing (floorAsk) after marketplace tax.
+ * Returns null if bestOffer <= 0 or floorAsk <= 0 or invalid inputs.
+ */
+export function calculateFlipOpportunity(
+  bestOffer: number | null | undefined,
+  floorAsk: number | null | undefined,
+  taxRate: number | null | undefined = 0.1
+): FlipOpportunity | null {
+  if (
+    bestOffer === undefined || bestOffer === null || !isFinite(bestOffer) || bestOffer <= 0 ||
+    floorAsk === undefined || floorAsk === null || !isFinite(floorAsk) || floorAsk <= 0
+  ) {
+    return null;
+  }
+
+  const safeTax =
+    taxRate !== undefined && taxRate !== null && isFinite(taxRate) && taxRate >= 0 && taxRate < 1
+      ? taxRate
+      : 0;
+
+  const netSaleSfl = floorAsk * (1 - safeTax);
+  const netProfitSfl = netSaleSfl - bestOffer;
+  const grossSpreadPct = ((floorAsk - bestOffer) / bestOffer) * 100;
+  const netRoiPct = (netProfitSfl / bestOffer) * 100;
+  const breakEvenSellSfl = bestOffer / (1 - safeTax);
+
+  const status: FlipOpportunity['status'] =
+    netRoiPct >= 5 ? 'profitable' : netRoiPct > 0 ? 'thin' : 'unprofitable';
+
+  return {
+    bestOffer: Number(bestOffer.toFixed(6)),
+    floorAsk: Number(floorAsk.toFixed(6)),
+    taxRate: Number(safeTax.toFixed(4)),
+    netSaleSfl: Number(netSaleSfl.toFixed(6)),
+    grossSpreadPct: Number(grossSpreadPct.toFixed(2)),
+    netProfitSfl: Number(netProfitSfl.toFixed(6)),
+    netRoiPct: Number(netRoiPct.toFixed(2)),
+    breakEvenSellSfl: Number(breakEvenSellSfl.toFixed(6)),
+    status,
+  };
+}
+
+

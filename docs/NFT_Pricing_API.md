@@ -4,31 +4,125 @@ tags:
   - documentation/api
   - reference/pricing
   - collectibles/wearables
+atualizado: 2026-12-17
 ---
 
-# 🎨 SFL - Documentação de Preços de NFTs e Floor Price (`/api/v1/nfts`)
+# 🎨 SFL - Documentação de Preços de NFTs, Floor Price & Endpoint `tradeable`
 
-Documentação técnica do endpoint de cotações, preços mínimos (*floor price*), histórico de vendas e bônus (*boosts*) de NFTs do ecossistema Sunflower Land via `sfl.world`.
+Documentação técnica das duas fontes para cotações (*floor price*), histórico de vendas e dados de mercado de NFTs/itens negociáveis no Sunflower Land:
+1. **API Oficial (`api.sunflower-land.com`):** `GET /community/data?type=tradeable` (visão ao vivo por item individual).
+2. **Agregador Comunitário (`sfl.world`):** `GET /api/v1/nfts` (catálogo consolidado usado atualmente no SflTrade para valoração em lote).
 
 ---
 
-## 📌 Visão Geral do Endpoint
+## 1. Endpoint Oficial: `GET /community/data?type=tradeable`
 
-O endpoint `https://sfl.world/api/v1/nfts` agrega e indexa em tempo real todas as ordens de compra e venda ativas dos Smart Contracts de NFTs (colecionáveis e vestíveis ERC-1155 / ERC-721 na Polygon).
+Documentado oficialmente em `https://sunflower-land.com/community-docs/#/endpoints/tradeable`.
+
+| Atributo | Descrição |
+| :--- | :--- |
+| **URL** | `https://api.sunflower-land.com/community/data?type=tradeable` |
+| **Método HTTP** | `GET` |
+| **Autenticação** | Obrigatória via `x-api-key` (VIP ativo + Bumpkin Nível 50+) |
+| **Rate Limit** | ~1 requisição a cada 5 segundos por IP (dobra para 10s se insistir; retorna `429`) |
+| **Moeda** | Todos os preços são expressos em **FLOWER** (preço unitário) |
+
+### Parâmetros de Query
+
+| Parâmetro | Tipo | Obrigatório | Descrição |
+| :--- | :--- | :--- | :--- |
+| `collection` | `string` | Sim | Coleção do item: `collectibles`, `wearables`, `buds` ou `pets` |
+| `id` | `integer` | Sim | ID do item na coleção (`>= 0`; para `buds` e `pets`, é o NFT id; para `collectibles` e `wearables`, é o item id do jogo) |
+
+### Estrutura de Resposta Oficial (`data`)
+
+```json
+{
+  "data": {
+    "id": 601,
+    "collection": "collectibles",
+    "floor": 0.0098,
+    "lastSalePrice": 0.0102,
+    "supply": 172625521,
+    "isActive": true,
+    "isVip": false,
+    "offerCount": 34,
+    "listingCount": 52,
+    "offers": [
+      {
+        "tradeId": "66f2c1a4d4b2a10012a3f901",
+        "sfl": 0.0095,
+        "quantity": 1000,
+        "offeredById": 121500,
+        "offeredAt": 1756100000000,
+        "type": "instant"
+      }
+    ],
+    "listings": [
+      {
+        "id": "66f2c1a4d4b2a10012a3f902",
+        "sfl": 0.0098,
+        "quantity": 500,
+        "listedById": 98211,
+        "listedAt": 1756101000000,
+        "type": "instant"
+      }
+    ],
+    "history": {
+      "sales": [
+        {
+          "id": "66f2c1a4d4b2a10012a3f903",
+          "sfl": 0.0102,
+          "quantity": 250,
+          "itemId": 601,
+          "collection": "collectibles",
+          "fulfilledAt": 1756102000000,
+          "fulfilledBy": { "id": 98211, "username": "gordy" },
+          "initiatedBy": { "id": 121500 },
+          "source": "listing"
+        }
+      ],
+      "history": {
+        "totalSales": 1078763,
+        "totalVolume": 3541962.54,
+        "lastSale": { "sfl": 0.0102, "soldAt": 1756102000000 },
+        "dates": {
+          "2026-08-26": {
+            "date": "2026-08-26",
+            "low": 0.0091,
+            "high": 0.0121,
+            "volume": 1842.31,
+            "sales": 640
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+### Notas e Regras Oficiais do `tradeable`
+- **`offers` e `listings`:** Retornam até as **50 melhores** ordens abertas de cada lado (`type: "instant"` para trades off-chain e `"onchain"` para liquidados na Polygon). `offerCount` e `listingCount` trazem os totais.
+- **`history`:** Traz os últimos **7 dias** em `dates` (`low`, `high`, `volume`, `sales`), as **10 vendas mais recentes** em `sales`, além de `totalSales` e `totalVolume` vitalícios.
+- **`supply`:** É `1` para `buds` e `pets`, e omitido para recursos negociáveis sem oferta fixa.
+- **`isVip` / `isActive`:** `isVip` marca itens restritos a jogadores VIP; `isActive: false` indica itens existentes que ainda não podem ser negociados.
+- **Uso em lote:** Como há throttle de ~1 req/5s, a documentação oficial recomenda buscar apenas os itens de interesse (ou usar `marketplaceActivity` para visão diária agregada) em vez de varrer todo o catálogo.
+- **Erros documentados:** `400` (parâmetros inválidos/ausentes), `401` (API key ausente, inválida ou fazenda sem VIP/nível 50+), `404` (item não negociável ou inexistente na coleção), `429` (rate limit).
+
+---
+
+## 2. Agregador Comunitário: `GET https://sfl.world/api/v1/nfts`
+
+Usado pelo **SflTrade** para obter todo o catálogo de uma vez sem consumir o rate limit da API oficial.
 
 | Atributo | Descrição |
 | :--- | :--- |
 | **Endpoint Direto** | `https://sfl.world/api/v1/nfts` |
-| **Acesso via Worker (CORS)** | `https://sfltrade.asaphgabrielsousa.workers.dev/?url=https%3A%2F%2Fsfl.world%2Fapi%2Fv1%2Fnfts` |
 | **Método HTTP** | `GET` |
 | **Autenticação** | Nenhuma (Endpoint público) |
 | **Frequência de Atualização** | Periódica (~15 a 30 minutos via indexador on-chain) |
 
----
-
-## 📦 Estrutura de Resposta (JSON)
-
-A resposta raiz contém 3 propriedades fundamentais:
+### Estrutura de Resposta (JSON)
 
 ```json
 {
@@ -38,125 +132,28 @@ A resposta raiz contém 3 propriedades fundamentais:
 }
 ```
 
-### 1. Dicionário de Campos (Schema)
-
-Tanto os objetos dentro de `collectibles` quanto de `wearables` compartilham rigorosamente a mesma estrutura:
+Tanto `collectibles` quanto `wearables` compartilham o mesmo schema:
 
 | Campo | Tipo | Descrição | Exemplo |
 | :--- | :--- | :--- | :--- |
 | `id` | `number` | ID único do item NFT no Sunflower Land | `1205`, `2129`, `523` |
-| `name` | `string` | Nome legível do NFT (quando disponível) | `"Chef Bear"`, `"Stone Beetle"` |
-| `floor` | `number` | Menor preço de venda ativo no marketplace (em SFL) | `0.0023`, `0.1`, `2.5` |
-| `lastSalePrice` | `number` | Valor da última venda confirmada on-chain (em SFL) | `0.0022`, `0.1158` |
-| `supply` | `number` | Quantidade total cunhada/em circulação | `17073`, `446` |
-| `collection` | `string` | Categoria do token (`"collectibles"` ou `"wearables"`) | `"collectibles"` |
-| `have_boost` | `number` | Flag indicativa de bônus (`1` = tem boost, `0` = decorativo) | `1`, `0` |
-| `boost_text` | `string` | Descrição do efeito/buff proporcionado pelo item no jogo | `"+0.1 Stone"`, `"+1 Fishing minigame attempt"` |
+| `name` | `string` | Nome legível do NFT | `"Chef Bear"`, `"Stone Beetle"` |
+| `floor` | `number` | Menor preço de venda ativo no marketplace | `0.0023`, `0.1`, `2.5` |
+| `lastSalePrice` | `number` | Valor da última venda confirmada on-chain | `0.0022`, `0.1158` |
+| `supply` | `number` | Quantidade total em circulação | `17073`, `446` |
+| `collection` | `string` | `"collectibles"` ou `"wearables"` | `"collectibles"` |
+| `have_boost` | `number` | Flag de bônus (`1` = tem boost, `0` = decorativo) | `1`, `0` |
+| `boost_text` | `string` | Descrição do efeito/buff do item | `"+0.1 Stone"` |
 
 ---
 
-## 🔍 Exemplos Práticos de Itens
-
-### 1. Colecionável Decorativo (Sem Boost)
-```json
-{
-  "id": 1205,
-  "floor": 0.0023,
-  "lastSalePrice": 0.0022,
-  "supply": 17073,
-  "collection": "collectibles",
-  "name": "Chef Bear",
-  "have_boost": 0,
-  "boost_text": ""
-}
-```
-
-### 2. Colecionável Utilitário (Com Boost de Produção)
-```json
-{
-  "id": 2129,
-  "floor": 0.1,
-  "lastSalePrice": 0.1,
-  "supply": 0,
-  "collection": "collectibles",
-  "name": "Stone Beetle",
-  "have_boost": 1,
-  "boost_text": "+0.1 Stone"
-}
-```
-
-### 3. Vestível do Bumpkin (Wearable)
-```json
-{
-  "id": 523,
-  "floor": 0.0999,
-  "lastSalePrice": 0.1,
-  "supply": 1841,
-  "collection": "wearables",
-  "name": "Fish Hook Hat",
-  "have_boost": 0,
-  "boost_text": ""
-}
-```
-
----
-
-## 💡 Como Integrar no SflTrade (Valoração de Patrimônio Líquido em NFTs)
-
-Atualmente o **SflTrade** calcula o inventário de recursos físicos (colheitas, sementes, minérios). Com esse endpoint de NFTs, torna-se possível calcular a **Valoração Completa da Fazenda (Total Farm Net Worth)**:
+## 💡 Fluxo de Valoração no SflTrade
 
 ```mermaid
 flowchart TD
-    A[API Oficial da Fazenda: api.sunflower-land.com] --> B[Extrai farm.inventory e farm.collectibles]
-    C[API de NFTs: sfl.world/api/v1/nfts via Worker] --> D[Mapeia Map: id -> floor price SFL]
-    B & D --> E[Valoração Total de NFTs em SFL]
-    E --> F[Multiplicação por Cotacao SFL/USD]
-    F --> G[Patrimônio Líquido Total em Dólar / Real]
-```
-
-### Algoritmo Sugerido para Valoração:
-```javascript
-export function calculateNftValuation(farmCollectibles = {}, nftPrices = []) {
-  const priceMap = new Map();
-  nftPrices.forEach(nft => {
-    if (nft.name) priceMap.set(nft.name.toLowerCase(), Number(nft.floor || 0));
-    if (nft.id) priceMap.set(String(nft.id), Number(nft.floor || 0));
-  });
-
-  let totalSflValue = 0;
-  const items = [];
-
-  Object.entries(farmCollectibles).forEach(([itemName, placements]) => {
-    const count = Array.isArray(placements) ? placements.length : Number(placements || 0);
-    const floorPrice = priceMap.get(itemName.toLowerCase()) || 0;
-    const totalItemValue = count * floorPrice;
-
-    if (count > 0) {
-      totalSflValue += totalItemValue;
-      items.push({
-        name: itemName,
-        count,
-        floorPrice,
-        totalSflValue
-      });
-    }
-  });
-
-  return { totalSflValue, items };
-}
-```
-
----
-
-## 🛡️ Resiliência & Consumo via Cloudflare Worker
-
-Para evitar problemas de CORS no navegador móvel e desktop, o consumo deve ser feito via proxy cadastrado:
-
-```javascript
-import { fetchWithFallback } from './api';
-
-export async function fetchNftPrices() {
-  const targetUrl = 'https://sfl.world/api/v1/nfts';
-  return await fetchWithFallback(targetUrl);
-}
+    A[API Oficial da Fazenda: api.sunflower-land.com] --> B[Extrai farm.inventory, collectibles e wardrobe]
+    C[Catálogo em lote: sfl.world/api/v1/nfts] --> D[Mapeia id / name -> floor price]
+    E[Detalhe ao vivo opcional: /community/data?type=tradeable] --> D
+    B & D --> F[Valoração Total de NFTs]
+    F --> G[Conversão por Cotação USD / BRL]
 ```

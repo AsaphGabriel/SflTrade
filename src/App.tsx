@@ -303,6 +303,8 @@ const App = () => {
      flowerPrice={flowerPrice}
      selectedCurrency={selectedCurrency}
      currentLang={currentLang}
+     apiKey={apiKey}
+     effectiveTax={effectiveTax}
      onClose={() => setSelectedChartResource(null)}
     />
    )}

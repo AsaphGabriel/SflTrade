@@ -1,6 +1,6 @@
 {
   "name": "sfltrade",
-  "version": "1.9.9",
+  "version": "1.10.0",
   "main": "index.html",
   "type": "module",
   "scripts": {
@@ -16,10 +16,9 @@
   "description": "",
   "dependencies": {
     "@supabase/supabase-js": "^2.112.3",
-    "i18next": "^26.3.6",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
-    "react-i18next": "^17.0.11"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/react": "^18.3.31",

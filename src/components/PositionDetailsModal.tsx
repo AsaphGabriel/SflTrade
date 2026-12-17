@@ -2,6 +2,7 @@ import Icon from "./Icon";
 import React, { useState, useEffect } from 'react';
 import { t } from '../i18n';
 import { handleImageError, getItemImageUrl } from '../utils/imageFallback';
+import { positivePriceSchema } from '../utils/validation';
 
 function getItemIcon(itemName: string) {
  return getItemImageUrl(itemName);
@@ -92,8 +93,14 @@ const PositionDetailsModal: React.FC<PositionDetailsModalProps> = ({
 
  const handleSaveTx = async (txId: string) => {
   if (!onUpdateTransactionPrice) return;
+  const parsedVal = parseFloat(editTxFlowerUsd);
+  const check = positivePriceSchema.safeParse(parsedVal);
+  if (!check.success) {
+   alert(check.error.issues[0]?.message || 'Valor inválido.');
+   return;
+  }
   setIsSavingTx(true);
-  const success = await onUpdateTransactionPrice(txId, editTxFlowerUsd);
+  const success = await onUpdateTransactionPrice(txId, check.data);
   if (success) {
    setEditingTxId(null);
   }
@@ -124,6 +131,14 @@ const PositionDetailsModal: React.FC<PositionDetailsModalProps> = ({
   try {
    const valSfl = editSfl !== '' ? parseFloat(editSfl) : null;
    const valFlowerUsd = editFlowerUsd !== '' ? parseFloat(editFlowerUsd) : null;
+   if (valSfl !== null && !positivePriceSchema.safeParse(valSfl).success) {
+    alert(currentLang === 'pt' ? 'Preço médio em FLOWER deve ser maior que zero.' : 'Average FLOWER price must be greater than zero.');
+    return;
+   }
+   if (valFlowerUsd !== null && !positivePriceSchema.safeParse(valFlowerUsd).success) {
+    alert(currentLang === 'pt' ? 'Cotação USD deve ser maior que zero.' : 'USD rate must be greater than zero.');
+    return;
+   }
    if (onUpdateCustomAvgPrice) {
     onUpdateCustomAvgPrice(nome, valSfl, valFlowerUsd);
    }

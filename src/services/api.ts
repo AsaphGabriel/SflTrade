@@ -38,7 +38,7 @@ export function setCachedData(key: string, data: unknown) {
 }
 
 /**
- * Estratégia de requisição resiliente com fallback de proxies (Direto -> Worker -> CorsProxy)
+ * Estratégia de requisição resiliente com fallback de proxies (Edge Function -> Direto -> CorsProxy)
  */
 export async function fetchWithFallback(url: string, options: RequestInit & { timeout?: number } = {}) {
   const { headers = {}, timeout = 4500 } = options;
@@ -59,22 +59,7 @@ export async function fetchWithFallback(url: string, options: RequestInit & { ti
         throw err;
       }
     },
-    // 2. Cloudflare Worker Dedicado (Proxy Homologado Secundário)
-    async () => {
-      const workerUrl = `https://sfltrade.asaphgabrielsousa.workers.dev/?url=${encodeURIComponent(url)}`;
-      const controller = new AbortController();
-      const id = setTimeout(() => controller.abort(), timeout);
-      try {
-        const response = await fetch(workerUrl, { headers, signal: controller.signal });
-        clearTimeout(id);
-        if (!response.ok) throw new Error(`Worker HTTP ${response.status}`);
-        return await response.json();
-      } catch (err) {
-        clearTimeout(id);
-        throw err;
-      }
-    },
-    // 3. Conexão Direta ao Endpoint
+    // 2. Conexão Direta ao Endpoint
     async () => {
       const controller = new AbortController();
       const id = setTimeout(() => controller.abort(), timeout);
@@ -88,7 +73,7 @@ export async function fetchWithFallback(url: string, options: RequestInit & { ti
         throw err;
       }
     },
-    // 4. Fallback Público CorsProxy (Apenas se NÃO houver chave sensível)
+    // 3. Fallback Público CorsProxy (Apenas se NÃO houver chave sensível)
     async () => {
       const hasSensitiveKey = Boolean(
         (headers as Record<string, string>)['x-api-key'] || 
@@ -317,7 +302,20 @@ export async function fetchFarmDataSmart({ farmId, apiKey = '', forceRefresh = f
   if (apiKey && apiKey.trim().startsWith('sfl.')) {
     try {
       const rawOfficial = await fetchOfficialFarmData(farmId, apiKey);
+      const cached = getCachedData(cacheKey);
+      // Polling barato via updatedAt: se o save na API oficial não mudou, reaproveita o objeto já normalizado
+      if (
+        cached?.data &&
+        rawOfficial?.updatedAt &&
+        cached.data.officialUpdatedAt === rawOfficial.updatedAt
+      ) {
+        setCachedData(cacheKey, cached.data);
+        return { ...cached.data, isFromCache: true, unchangedByUpdatedAt: true };
+      }
       result = normalizeFarmResponse(rawOfficial, 'official') as Record<string, unknown>;
+      if (result && rawOfficial?.updatedAt) {
+        result.officialUpdatedAt = rawOfficial.updatedAt;
+      }
     } catch (err) {
       console.warn('[DualAPI] Erro no endpoint Oficial Autenticado, aplicando fallback público:', (err as Error).message);
       officialErrorMsg = (err as Error).message;
@@ -446,4 +444,113 @@ export async function fetchNftMarketData(forceRefresh: boolean = false) {
     if (cached) return cached.data;
     return null;
   }
+}
+
+export type TradeableCollection = 'collectibles' | 'wearables' | 'buds' | 'pets';
+
+export interface TradeableOffer {
+  tradeId: string;
+  sfl: number;
+  quantity: number;
+  offeredById: number;
+  offeredAt: number;
+  type?: 'instant' | 'onchain' | string;
+}
+
+export interface TradeableListing {
+  id: string;
+  sfl: number;
+  quantity: number;
+  listedById: number;
+  listedAt: number;
+  type?: 'instant' | 'onchain' | string;
+}
+
+export interface TradeableSale {
+  id: string;
+  sfl: number;
+  quantity: number;
+  itemId: number;
+  collection: string;
+  fulfilledAt: number;
+  source?: string;
+}
+
+export interface TradeableDayStat {
+  date: string;
+  low: number;
+  high: number;
+  volume: number;
+  sales: number;
+}
+
+export interface TradeableData {
+  id: number;
+  collection: TradeableCollection;
+  floor: number;
+  lastSalePrice: number;
+  supply?: number;
+  isActive: boolean;
+  isVip: boolean;
+  offerCount: number;
+  listingCount: number;
+  offers: TradeableOffer[];
+  listings: TradeableListing[];
+  history?: {
+    sales?: TradeableSale[];
+    history?: {
+      totalSales?: number;
+      totalVolume?: number;
+      lastSale?: { sfl: number; soldAt: number };
+      dates?: Record<string, TradeableDayStat>;
+    };
+  };
+}
+
+const TRADEABLE_CACHE_TTL_MS = 15 * 1000; // 15s (acima do throttle oficial de ~5s/req)
+const tradeableMemCache = new Map<string, { timestamp: number; data: TradeableData }>();
+
+/**
+ * Consulta ao vivo de um item negociável na Community API Oficial:
+ * GET https://api.sunflower-land.com/community/data?type=tradeable&collection=...&id=...
+ * Retorna ofertas abertas (top 50), listagens (top 50), floor, supply e histórico de 7 dias.
+ */
+export async function fetchTradeableData(
+  collection: TradeableCollection,
+  id: number | string,
+  apiKey: string,
+  forceRefresh: boolean = false
+): Promise<TradeableData> {
+  const cleanKey = (apiKey || '').trim();
+  if (!cleanKey.startsWith('sfl.')) {
+    throw new Error('API Key oficial (sfl.*) obrigatória para consultar ofertas ao vivo.');
+  }
+
+  const numericId = Number(id);
+  if (!Number.isInteger(numericId) || numericId < 0) {
+    throw new Error(`ID de item inválido para tradeable: ${id}`);
+  }
+
+  const cacheKey = `${collection}:${numericId}`;
+  if (!forceRefresh) {
+    const cached = tradeableMemCache.get(cacheKey);
+    if (cached && Date.now() - cached.timestamp < TRADEABLE_CACHE_TTL_MS) {
+      return cached.data;
+    }
+  }
+
+  const url = `https://api.sunflower-land.com/community/data?type=tradeable&collection=${encodeURIComponent(collection)}&id=${numericId}`;
+  const headers = {
+    'x-api-key': cleanKey,
+    'Authorization': cleanKey.startsWith('Bearer ') ? cleanKey : `Bearer ${cleanKey}`,
+  };
+
+  const payload = await fetchWithFallback(url, { headers, timeout: 6000 });
+  const data = (payload?.data ?? payload) as TradeableData | undefined;
+  if (!data || typeof data.id === 'undefined') {
+    throw new Error('Resposta inesperada do endpoint tradeable.');
+  }
+
+  tradeableMemCache.set(cacheKey, { timestamp: Date.now(), data });
+  return data;
 }

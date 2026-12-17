@@ -126,10 +126,10 @@ function getLocalCache(key: string) {
 /**
  * Utilitário linear O(N) para calcular média móvel (Simple Moving Average - SMA) sem travamentos de CPU
  */
-export function calculateMovingAverage(data: Record<string, any> = [], windowSize: number = 7, valueKey: string = 'price_sfl') {
+export function calculateMovingAverage(data: Record<string, unknown>[] = [], windowSize: number = 7, valueKey: string = 'price_sfl') {
   if (!Array.isArray(data) || data.length === 0) return [];
   const safeWindow = Math.max(1, windowSize);
-  let result: any[] = [];
+  const result: Record<string, unknown>[] = [];
   let runningSum = 0;
 
   for (let i = 0; i < data.length; i++) {
@@ -267,12 +267,12 @@ export function createInitialResourcePoint(resourceId: string | number, currentP
  * Helper com timeout rápido para requisições ao Supabase (evita travamentos caso bloqueado por Brave Shields/Adblock)
  */
 async function withTimeout<T>(promise: PromiseLike<T>, timeoutMs: number = 2500): Promise<T> {
-  let timeoutId;
-  const timeoutPromise = new Promise<T>((_: any, reject: any) => {
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
     timeoutId = setTimeout(() => reject(new Error('Supabase request timeout')), timeoutMs);
   });
   try {
-    return await Promise.race([promise, timeoutPromise as any]) as T;
+    return await Promise.race([Promise.resolve(promise), timeoutPromise]);
   } finally {
     clearTimeout(timeoutId);
   }
@@ -349,8 +349,23 @@ function computeBaselinesFromRows(
  * - 30D: 30 pontos (1 a cada 1 dia)
  * - 90D: 30 pontos (1 a cada 3 dias = 90 dias total)
  */
-export function aggregateHistoryByInterval(rawData: any[] = [], timeframe: string | number = '30D', fallbackPrice: number = 0) {
-  let tfStr = String(timeframe as any).toUpperCase();
+export interface RawHistoryPoint {
+  timestamp?: string;
+  day?: string;
+  floor_sfl?: number;
+  avg_floor_sfl?: number;
+  price_sfl?: number;
+  avg_price_sfl?: number;
+  price_usd?: number;
+  price?: number;
+  isInitialData?: boolean;
+  t?: number;
+  p?: number;
+  [key: string]: unknown;
+}
+
+export function aggregateHistoryByInterval(rawData: RawHistoryPoint[] = [], timeframe: string | number = '30D', fallbackPrice: number = 0) {
+  let tfStr = String(timeframe).toUpperCase();
   if (timeframe === 1) tfStr = '24H';
   if (timeframe === 7) tfStr = '7D';
   if (timeframe === 30) tfStr = '30D';
@@ -376,16 +391,16 @@ export function aggregateHistoryByInterval(rawData: any[] = [], timeframe: strin
   const nowMs = Date.now();
   const sortedRaw = Array.isArray(rawData)
     ? [...rawData]
-      .map((item: Record<string, any>) => {
+      .map((item) => {
         const t = new Date(item.timestamp || item.day || 0).getTime();
         const p = Number(item.floor_sfl ?? item.avg_floor_sfl ?? item.price_sfl ?? item.avg_price_sfl ?? item.price_usd ?? item.price ?? 0);
         return { ...item, t, p };
       })
-      .filter((item: Record<string, any>) => !isNaN(item.t) && item.t > 0 && !isNaN(item.p) && item.p > 0)
-      .sort((a: Record<string, any>, b: Record<string, any>) => a.t - b.t)
+      .filter((item) => !isNaN(item.t) && item.t > 0 && !isNaN(item.p) && item.p > 0)
+      .sort((a, b) => a.t - b.t)
     : [];
 
-  let buckets: any[] = [];
+  const buckets: Array<Record<string, unknown>> = [];
 
   for (let i = 0; i < numBuckets; i++) {
     const bucketStartMs = nowMs - (numBuckets - i) * stepMs;
@@ -394,13 +409,13 @@ export function aggregateHistoryByInterval(rawData: any[] = [], timeframe: strin
     const bucketEndDate = new Date(bucketEndMs);
 
     // Filtra pontos da série bruta dentro da janela do bucket
-    const matches = sortedRaw.filter((item: Record<string, any>) => item.t >= bucketStartMs && item.t < bucketEndMs);
+    const matches = sortedRaw.filter((item) => item.t >= bucketStartMs && item.t < bucketEndMs);
 
     let avgVal = 0;
     let isFallback = false;
 
     if (matches.length > 0) {
-      const sum = matches.reduce((acc: number, curr: any) => acc + curr.p, 0);
+      const sum = matches.reduce((acc: number, curr) => acc + curr.p, 0);
       avgVal = sum / matches.length;
     } else if (sortedRaw.length > 0) {
       // Interpolação entre o ponto anterior mais próximo e o ponto posterior mais próximo
@@ -556,8 +571,8 @@ export async function fetchResourceHistory(resourceId: string | number, timefram
       );
 
       if (data && data.length > 0) {
-        rawPoints = data.map((d: any) => ({
-          timestamp: d.timestamp,
+        rawPoints = data.map((d: Record<string, unknown>) => ({
+          timestamp: String(d.timestamp ?? ''),
           price_sfl: Number(d.price_sfl),
           price_usd: Number(d.price_usd)
         }));
@@ -570,7 +585,7 @@ export async function fetchResourceHistory(resourceId: string | number, timefram
   // Se não encontrou dados brutos ou timeframe for 30D/90D, busca na View agregada v_resource_daily_metrics
   if (rawPoints.length === 0) {
     try {
-      const data = await fetchAllRows<any>((from, to) => 
+      const data = await fetchAllRows<Record<string, unknown>>((from, to) => 
         supabase
           .from('v_resource_daily_metrics')
           .select('*')
@@ -581,8 +596,8 @@ export async function fetchResourceHistory(resourceId: string | number, timefram
       );
 
       if (data && data.length > 0) {
-        rawPoints = data.map((d: any) => ({
-          timestamp: d.day,
+        rawPoints = data.map((d) => ({
+          timestamp: String(d.day ?? ''),
           price_sfl: Number(d.avg_price_sfl),
           price_usd: Number(d.avg_price_usd)
         }));
@@ -757,11 +772,6 @@ export async function fetchNftHistory(nftId: string | number, timeframe: string 
   const collectionKey = nftCollection
     ? String(nftCollection).toLowerCase()
     : (String(nftName).includes('(Wearable)') ? 'wearables' : 'collectibles');
-  const applyTripleKey = (query: any) => {
-    let q = query.eq('nft_id', Number(nftId)).eq('collection', collectionKey);
-    if (cleanName) q = q.eq('name', cleanName);
-    return q;
-  };
 
   let days = 30;
   const tfStr = String(timeframe as any).toUpperCase();
@@ -779,18 +789,20 @@ export async function fetchNftHistory(nftId: string | number, timeframe: string 
   // Se timeframe for 24h ou 7D, prioriza tabela bruta nft_price_history
   if (days <= 7) {
     try {
-      const data = await fetchAllRows<any>((from, to) =>
-        applyTripleKey(
-          supabase
-            .from('nft_price_history')
-            .select('*')
-            .gte('timestamp', startDate.toISOString())
-        ).order('timestamp', { ascending: true }).range(from, to)
-      );
+      const data = await fetchAllRows<Record<string, unknown>>((from, to) => {
+        let q = supabase
+          .from('nft_price_history')
+          .select('*')
+          .gte('timestamp', startDate.toISOString())
+          .eq('nft_id', Number(nftId))
+          .eq('collection', collectionKey);
+        if (cleanName) q = q.eq('name', cleanName);
+        return q.order('timestamp', { ascending: true }).range(from, to);
+      });
 
       if (data.length > 0) {
-        rawPoints = data.map((d: any) => ({
-          timestamp: d.timestamp,
+        rawPoints = data.map((d) => ({
+          timestamp: String(d.timestamp ?? ''),
           floor_sfl: Number(d.floor_sfl),
           price_sfl: Number(d.floor_sfl),
           floor_usd: Number(d.floor_usd),
@@ -806,18 +818,20 @@ export async function fetchNftHistory(nftId: string | number, timeframe: string 
   // Se não encontrou ou timeframe for 30D/90D, busca na View agregada v_nft_daily_metrics
   if (rawPoints.length === 0) {
     try {
-      const data = await fetchAllRows<any>((from, to) =>
-        applyTripleKey(
-          supabase
-            .from('v_nft_daily_metrics')
-            .select('*')
-            .gte('day', dateStr)
-        ).order('day', { ascending: true }).range(from, to)
-      );
+      const data = await fetchAllRows<Record<string, unknown>>((from, to) => {
+        let q = supabase
+          .from('v_nft_daily_metrics')
+          .select('*')
+          .gte('day', dateStr)
+          .eq('nft_id', Number(nftId))
+          .eq('collection', collectionKey);
+        if (cleanName) q = q.eq('name', cleanName);
+        return q.order('day', { ascending: true }).range(from, to);
+      });
 
       if (data.length > 0) {
-        rawPoints = data.map((d: any) => ({
-          timestamp: d.day,
+        rawPoints = data.map((d) => ({
+          timestamp: String(d.day ?? ''),
           floor_sfl: Number(d.avg_floor_sfl),
 
           price_sfl: Number(d.avg_floor_sfl),
@@ -924,7 +938,7 @@ export async function fetchLatestNftSnapshotFromDb(): Promise<NftItem[]> {
 /**
  * Calcula os Destaques de Mercado (Maiores Altas e Maiores Baixas) para NFTs baseado no Floor Price
  */
-export async function fetchNftMarketMovers(currentNftList: any[] = [], timeframe: '24h' | '7D' | '30D' | '90D' = '24h'): Promise<MarketMoversResult> {
+export async function fetchNftMarketMovers(currentNftList: NftItem[] = [], timeframe: '24h' | '7D' | '30D' | '90D' = '24h'): Promise<MarketMoversResult> {
   const targetTimeMs = getTargetTimestamp(timeframe);
   const nowMs = Date.now();
   

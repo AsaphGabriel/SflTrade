@@ -3,6 +3,7 @@ import { fetchResourceHistory, fetchTokenHistory, fetchNftHistory } from '../ser
 import { t } from '../i18n';
 import { PriceChartSVG, ChartPoint } from './charts/PriceChartSVG';
 import Icon from './Icon';
+import TradeableOrderbookPanel from './TradeableOrderbookPanel';
 
 export interface PriceChartModalProps {
   resourceId?: string | { id?: string | number; name?: string; floor?: number; boost_text?: string; isNft?: boolean; collection?: string; timeframe?: string; [key: string]: unknown; };
@@ -11,6 +12,8 @@ export interface PriceChartModalProps {
   flowerPrice?: number;
   selectedCurrency?: string;
   currentLang?: string;
+  apiKey?: string;
+  effectiveTax?: number;
   onClose: () => void;
 }
 
@@ -21,6 +24,8 @@ const PriceChartModal: React.FC<PriceChartModalProps> = ({
   flowerPrice = 0.05, 
   selectedCurrency = 'usd', 
   currentLang = 'en', 
+  apiKey = '',
+  effectiveTax = 0.1,
   onClose 
 }) => {
   const VALID_TIMEFRAMES = ['24h', '7D', '30D', '90D'];
@@ -241,6 +246,16 @@ if (isMounted) {
             />
           )}
         </div>
+
+        {isNftObj && targetNftId !== null && (
+          <TradeableOrderbookPanel
+            collection={targetCollection || 'collectibles'}
+            itemId={targetNftId as string | number}
+            apiKey={apiKey}
+            effectiveTax={effectiveTax}
+            currentLang={currentLang}
+          />
+        )}
 
         </div>
 

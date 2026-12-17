@@ -105,9 +105,9 @@ export default function useAuthSync(onSettingsSynced?: (settings: Record<string,
       }
     };
     initAuth();
-    subscription = onAuthStateChange(async (_event: string, session: any) => {
-      const currentUser = session?.user || null;
-      setUser(currentUser as any);
+    subscription = onAuthStateChange(async (_event: string, session) => {
+      const currentUser = (session?.user ?? null) as User | null;
+      setUser(currentUser);
 
       if (currentUser && !initialSyncDone.current) {
         initialSyncDone.current = true;

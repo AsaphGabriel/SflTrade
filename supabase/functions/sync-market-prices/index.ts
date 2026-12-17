@@ -2,7 +2,16 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.0";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL");
-const SUPABASE_KEY = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+
+interface SflWorldNftItem {
+  id?: number | string;
+  name?: string;
+  floor?: number | string;
+  lastSalePrice?: number | string | null;
+  supply?: number | string | null;
+  have_boost?: number;
+}
 
 serve(async (req) => {
   try {
@@ -10,11 +19,11 @@ serve(async (req) => {
       return new Response("Method Not Allowed", { status: 405 });
     }
 
-    if (!SUPABASE_URL || !SUPABASE_KEY) {
-      throw new Error("Variáveis de ambiente do Supabase (URL/KEY) não configuradas.");
+    if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
+      throw new Error("Variáveis de ambiente do Supabase (SUPABASE_URL/SUPABASE_SERVICE_ROLE_KEY) não configuradas.");
     }
 
-    const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
+    const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
       auth: { persistSession: false }
     });
 
@@ -66,7 +75,7 @@ serve(async (req) => {
 
     // --- C. Inserir Preços de NFTs com Boost ---
     const nftsToInsert = [];
-    const processNftList = (list: any[], collection: string) => {
+    const processNftList = (list: SflWorldNftItem[] | undefined, collection: string) => {
       if (Array.isArray(list)) {
         list.filter(item => item.have_boost === 1 && item.name).forEach(item => {
            nftsToInsert.push({
@@ -105,10 +114,11 @@ serve(async (req) => {
       { headers: { "Content-Type": "application/json" }, status: 200 }
     );
 
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
     console.error("Erro crítico na Edge Function sync-market-prices:", err);
     return new Response(
-      JSON.stringify({ success: false, error: err.message }),
+      JSON.stringify({ success: false, error: message }),
       { headers: { "Content-Type": "application/json" }, status: 500 }
     );
   }

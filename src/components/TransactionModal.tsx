@@ -17,6 +17,7 @@ function formatarPreco(valor: number) {
 
 import { NftItem } from '../services/historyService';
 import { Transaction, PortfolioItem } from '../types/models';
+import { transactionInputSchema } from '../utils/validation';
 
 export interface TransactionModalProps {
   isOpen: boolean;
@@ -205,12 +206,14 @@ const TransactionModal: React.FC<TransactionModalProps> = ({
     const parsedQty = parseFloat(quantity) || 0;
     const parsedUnitPrice = parseFloat(unitPrice) || 0;
 
-    if (parsedQty <= 0) {
-      alert(currentLang === 'pt' ? 'A quantidade deve ser maior que zero.' : 'Quantity must be greater than zero.');
-      return;
-    }
-    if (parsedUnitPrice < 0) {
-      alert(currentLang === 'pt' ? 'O preço unitário não pode ser negativo.' : 'Unit price cannot be negative.');
+    const validation = transactionInputSchema.safeParse({
+      resource: recursoFinal,
+      type,
+      quantity: parsedQty,
+      unitPrice: parsedUnitPrice,
+    });
+    if (!validation.success) {
+      alert(validation.error.issues[0]?.message || t('alertSelectResource', currentLang));
       return;
     }
 
