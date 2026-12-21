@@ -27,7 +27,7 @@ export interface HeaderProps {
  onRefresh?: () => void;
  onOpenBuy?: (name?: string) => void;
  onOpenSell?: (name?: string) => void;
- onSearchFarm?: (query?: string, apiKeyOverride?: string, forceRefresh?: boolean) => void | Promise<void>;
+ onSearchFarm?: (query?: string | number, apiKeyOverride?: string | null, forceRefresh?: boolean) => void | Promise<void>;
  updatedTimeText?: string;
  savedFarmId?: string;
  onOpenDonation?: () => void;

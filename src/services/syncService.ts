@@ -1,3 +1,5 @@
+import type { Transaction } from '../types/models';
+import { debugLog } from '../utils/logger';
 import { supabase } from './supabase';
 
 /**
@@ -83,7 +85,7 @@ export async function fetchRemoteUserData(userId: string) {
 /**
  * Sincroniza dados locais (LocalStorage) para o Supabase (Push local -> remote)
  */
-export async function syncLocalToSupabase(userId: string, { localTransactions = [], localSettings = {}, localPortfolios = [] }: { localTransactions?: { resource_id?: string; recurso?: string; type?: string; quantity?: number; qty?: number; price_sfl?: number; unitPrice?: number; timestamp?: number; [key: string]: unknown }[]; localSettings?: Record<string, unknown>; localPortfolios?: { nome?: string; resource_id?: string; customAvgPrice?: number; qty?: number; quantity?: number; precoMedio?: number; avg_price_sfl?: number; cotacaoMediaFlowerUsd?: number; avg_token_price_usd?: number; }[] }) {
+export async function syncLocalToSupabase(userId: string, { localTransactions = [], localSettings = {}, localPortfolios = [] }: { localTransactions?: Partial<Transaction>[]; localSettings?: Record<string, unknown>; localPortfolios?: { nome?: string; resource_id?: string; customAvgPrice?: number; qty?: number; quantity?: number; precoMedio?: number; avg_price_sfl?: number; cotacaoMediaFlowerUsd?: number; avg_token_price_usd?: number; }[] }) {
   if (!userId) return;
 
   try {
@@ -135,19 +137,19 @@ export async function syncLocalToSupabase(userId: string, { localTransactions = 
       );
 
       const newTxsToInsert = localTransactions
-        .filter((t: { resource_id?: string; recurso?: string; type?: string; quantity?: number; qty?: number; price_sfl?: number; unitPrice?: number; total_price_usd?: number; totalPrice?: number; timestamp?: number; created_at?: string; id?: string; [key: string]: unknown }) => {
-          const key = makeKey(String((t as { recurso?: string }).recurso || (t as { resource_id?: string }).resource_id), String((t as { tipo?: string }).tipo || (t as { type?: string }).type), Number((t as { qty?: number }).qty || (t as { quantity?: number }).quantity), Number((t as { unitPrice?: number }).unitPrice || (t as { price_sfl?: number }).price_sfl));
+        .filter((t: Partial<Transaction>) => {
+          const key = makeKey(String(t.recurso || t.resource_id || ''), String(t.tipo || t.type || ''), Number(t.qty ?? t.quantity ?? 0), Number(t.unitPrice ?? t.price_sfl ?? 0));
           return !existingSet.has(key);
         })
-        .map((t: { resource_id?: string; recurso?: string; type?: string; quantity?: number; qty?: number; price_sfl?: number; unitPrice?: number; total_price_usd?: number; totalPrice?: number; timestamp?: number; created_at?: string; id?: string; [key: string]: unknown }) => ({
+        .map((t: Partial<Transaction>) => ({
           user_id: userId,
-          resource_id: String(t.recurso || t.resource_id),
-          type: String((t as { tipo?: string }).tipo || (t as { type?: string }).type || 'BUY').toUpperCase(),
-          quantity: Number(t.qty || t.quantity || 0),
-          price_sfl: Number(t.unitPrice || t.price_sfl || 0),
-          token_price_usd_at_purchase: Number(t.cotacao_entrada_usd || t.token_price_usd_at_purchase || 0.087),
-          total_sfl: Number(t.totalPrice || t.total_sfl || 0),
-          total_usd: Number(t.total_price_usd || t.total_usd || ((t.totalPrice || 0) * (Number((t as { cotacao_entrada_usd?: number }).cotacao_entrada_usd) || 0.087))),
+          resource_id: String(t.recurso || t.resource_id || ''),
+          type: String(t.tipo || t.type || 'BUY').toUpperCase(),
+          quantity: Number(t.qty ?? t.quantity ?? 0),
+          price_sfl: Number(t.unitPrice ?? t.price_sfl ?? 0),
+          token_price_usd_at_purchase: Number(t.cotacao_entrada_usd ?? t.token_price_usd_at_purchase ?? 0.087),
+          total_sfl: Number(t.totalPrice ?? t.total_sfl ?? 0),
+          total_usd: Number(t.total_price_usd ?? t.total_usd ?? ((t.totalPrice || 0) * (Number(t.cotacao_entrada_usd) || 0.087))),
           created_at: String(t.timestamp || t.created_at || new Date().toISOString())
         }));
 
@@ -163,7 +165,7 @@ export async function syncLocalToSupabase(userId: string, { localTransactions = 
           }
           console.warn('[SyncService] Erro ao enviar transações locais:', insertTxErr.message || insertTxErr);
         } else {
-          console.log(`[SyncService] ${newTxsToInsert.length} transações locais enviadas para a nuvem!`);
+          debugLog(`[SyncService] ${newTxsToInsert.length} transações locais enviadas para a nuvem!`);
         }
       }
     }
@@ -192,7 +194,7 @@ export async function syncLocalToSupabase(userId: string, { localTransactions = 
       }
     }
 
-    console.log('[SyncService] Sincronização Local -> Supabase finalizada!');
+    debugLog('[SyncService] Sincronização Local -> Supabase finalizada!');
   } catch (err: unknown) {
     console.warn('[SyncService] Erro na sincronização Local -> Supabase:', (err as Error)?.message || err);
   }
@@ -201,7 +203,7 @@ export async function syncLocalToSupabase(userId: string, { localTransactions = 
 /**
  * Persiste uma nova transação individual diretamente no Supabase quando logado
  */
-export async function saveTransactionRemote(userId: string, transaction: Record<string, any>) {
+export async function saveTransactionRemote(userId: string, transaction: Partial<Transaction>) {
   if (!userId || !transaction) return;
 
   try {

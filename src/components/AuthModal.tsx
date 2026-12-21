@@ -10,7 +10,7 @@ export interface AuthModalProps {
  user?: User | null;
  currentLang?: string;
  onAuthChange?: (user: User | null) => void;
- onSyncCloud?: (user: User | null, force?: boolean) => void;
+ onSyncCloud?: (user: User | null, force?: boolean) => Promise<void> | void;
  isSyncing?: boolean;
 }
 
@@ -38,8 +38,8 @@ const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, user, currentLan
   try {
    const data = await signInWithPassword({ email, password });
    showMessage(currentLang === 'pt' ? ' Login efetuado com sucesso!' : ' Logged in successfully!', 'success');
-   if (onAuthChange) onAuthChange(data.user as unknown as User);
-   if (onSyncCloud) await onSyncCloud(data.user as unknown as User, false);
+   if (onAuthChange) onAuthChange(data.user);
+   if (onSyncCloud) await onSyncCloud(data.user, false);
    setTimeout(() => {
     onClose();
    }, 1000);
@@ -64,7 +64,7 @@ const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, user, currentLan
   try {
    const data = await signUp({ email, password });
    showMessage(currentLang === 'pt' ? ' Conta criada! Verifique seu e-mail para confirmar.' : ' Account created! Check your email to confirm.', 'success', 6000);
-   if (data.user && onAuthChange) onAuthChange(data.user as unknown as User);
+   if (data.user && onAuthChange) onAuthChange(data.user);
   } catch (err) {
    showMessage((err as Error).message || 'Erro ao criar conta.');
   } finally {
@@ -106,7 +106,7 @@ const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, user, currentLan
  const handleManualSync = async () => {
   if (!user || !onSyncCloud) return;
   try {
-   await onSyncCloud(user as unknown as User, true);
+   await onSyncCloud(user, true);
    showMessage(currentLang === 'pt' ? ' Sincronização concluída com sucesso!' : ' Sync completed successfully!', 'success');
   } catch (err) {
    showMessage(currentLang === 'pt' ? 'Erro ao sincronizar.' : 'Sync failed.', 'error');

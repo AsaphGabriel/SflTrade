@@ -29,7 +29,7 @@ export default function useMarketData() {
     effectiveTax, refreshData,
     flowerPrice, flowerPriceUsd
   } = useMarketPrices(user);
-  const { farmData, searchFarm } = useFarmProfile((land: Record<string, unknown>) => {
+  const { farmData, searchFarm } = useFarmProfile((land) => {
     if (land.type) updateIsland(String(land.type).toLowerCase());
     if (land.vip !== undefined) updateVip(Boolean(land.vip));
     if (land.shrine !== undefined) updateShrine(Boolean(land.shrine));
@@ -100,14 +100,15 @@ export default function useMarketData() {
         const precoMedioUsd = precoMedio * cotacaoMediaFlowerUsd;
         const custoTotal = item.qty * precoMedio;
         const custoTotalUsd = custoTotal * cotacaoMediaFlowerUsd;
-        const isNftItem = Boolean(item.isNft || (item.nome.toLowerCase() !== 'parsnip' && (nftMarketData?.byName as Record<string, any>)?.[item.nome]));
+        const isNftItem = Boolean(item.isNft || (item.nome.toLowerCase() !== 'parsnip' && nftMarketData?.byName?.[item.nome]));
         let precoP2P = 0;
 
         if (isNftItem) {
-          const nftEntry = (nftMarketData?.byName as Record<string, any>)?.[item.nome] || (nftMarketData?.byName as Record<string, any>)?.[item.nome.toLowerCase()];
+          const nftEntry = nftMarketData?.byName?.[item.nome] || nftMarketData?.byName?.[item.nome.toLowerCase()];
           precoP2P = Number(nftEntry?.floor || 0);
         } else {
-          precoP2P = (marketData as Record<string, any>)[item.nome] || (marketData as Record<string, any>)[Object.keys(marketData).find((k: string) => k.toLowerCase() === item.nome.toLowerCase()) as string] || 0;
+          const matchedKey = Object.keys(marketData).find((k: string) => k.toLowerCase() === item.nome.toLowerCase());
+          precoP2P = marketData[item.nome] || (matchedKey ? marketData[matchedKey] : 0) || 0;
         }
 
         const applicableTax = isNftItem ? 0.10 : effectiveTax;
@@ -128,7 +129,7 @@ export default function useMarketData() {
         const lucroPercentualMoeda = custoTotalMoeda > 0 ? (lucroAbsolutoMoeda / custoTotalMoeda) * 100 : 0;
 
         const nftMeta = isNftItem
-          ? ((nftMarketData?.byName as Record<string, any>)?.[item.nome] || (nftMarketData?.byName as Record<string, any>)?.[item.nome.toLowerCase()])
+          ? (nftMarketData?.byName?.[item.nome] || nftMarketData?.byName?.[item.nome.toLowerCase()] || null)
           : null;
         const boostText = item.boost_text || nftMeta?.boost_text || '';
         const nftId = item.nft_id || nftMeta?.id || null;
@@ -209,7 +210,7 @@ export default function useMarketData() {
       if (!tx) return false;
 
       const newTotalUsd = tx.totalPrice * Number(newCotacaoUsd);
-      const success = await updateTransactionInCloud(user.id, txId as string, Number(newCotacaoUsd), newTotalUsd);
+      const success = await updateTransactionInCloud(user.id, String(txId), Number(newCotacaoUsd), newTotalUsd);
       
       if (success) {
         setTransactions((prev: Transaction[]) => {

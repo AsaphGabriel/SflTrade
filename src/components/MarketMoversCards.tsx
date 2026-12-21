@@ -1,6 +1,7 @@
 import Icon from "./Icon";
 import React, { useState, useEffect } from 'react';
 import { fetchMarketMovers, fetchNftMarketMovers } from '../services/historyService';
+import type { NftItem, TimeframeOption } from '../services/historyService';
 import { MoverItem, MarketMoversResult } from '../utils/marketMath';
 import { t } from '../i18n';
 import { handleImageError, getItemImageUrl } from '../utils/imageFallback';
@@ -10,8 +11,8 @@ import { handleImageError, getItemImageUrl } from '../utils/imageFallback';
 
 
 export interface MarketMoversCardsProps {
- marketData?: Record<string, unknown>;
- nftMarketData?: { list: { id: number; name: string; floor: number; resource?: string; [key: string]: unknown }[]; [key: string]: unknown };
+ marketData?: Record<string, number>;
+ nftMarketData?: { list: NftItem[]; [key: string]: unknown };
  currentLang?: string;
  onSelectResource?: (resourceName: string, meta: MoverItem | null) => void;
  activeCategory?: 'resources' | 'power_ups' | null;
@@ -156,7 +157,7 @@ const MoverListCard: React.FC<MoverListCardProps> = ({
  );
 };
 
-const TIMEFRAMES = [
+const TIMEFRAMES: { id: TimeframeOption; label: string }[] = [
  { id: '24h', label: '24h' },
  { id: '7D', label: '7D' },
  { id: '30D', label: '30D' },
@@ -183,7 +184,7 @@ const MarketMoversCards: React.FC<MarketMoversCardsProps> = ({
   }
  };
 
- const [timeframe, setTimeframe] = useState('24h');
+ const [timeframe, setTimeframe] = useState<TimeframeOption>('24h');
  const [moversData, setMoversData] = useState<MarketMoversResult>({ topGainers: [], topLosers: [], hasData: false });
  const [loading, setLoading] = useState(true);
 
@@ -193,11 +194,11 @@ const MarketMoversCards: React.FC<MarketMoversCardsProps> = ({
 
   async function loadMovers() {
    try {
-    let data = null;
+    let data: MarketMoversResult | null = null;
     if (activeCategory === 'power_ups') {
-     data = await fetchNftMarketMovers((nftMarketData?.list || []) as any[], timeframe as any) as any;
+     data = await fetchNftMarketMovers(nftMarketData?.list || [], timeframe);
     } else {
-     data = await fetchMarketMovers(marketData as any, timeframe as any);
+     data = await fetchMarketMovers(marketData, timeframe);
     }
 
     if (isMounted) {
@@ -286,7 +287,7 @@ const MarketMoversCards: React.FC<MarketMoversCardsProps> = ({
      <span className="text-[11px] font-semibold text-slate-400 pl-2 pr-1 hidden xs:inline">
       {t('timeframeLabel', currentLang)}
      </span>
-     {TIMEFRAMES.map((tf: { id: string, label: string }) => {
+     {TIMEFRAMES.map((tf) => {
       const isActive = timeframe === tf.id;
       return (
        <button

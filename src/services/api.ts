@@ -157,10 +157,50 @@ export async function fetchOfficialFarmData(farmId: string | number, apiKey: str
   return await fetchWithFallback(url, { headers });
 }
 
+export interface NormalizedFarmLand {
+  id?: string | number;
+  type?: string;
+  level?: number;
+  coins?: number;
+  balance?: number | string;
+  gem?: number;
+  marks?: number;
+  charm?: number;
+  cheer?: number;
+  taxResource?: number;
+  verified?: boolean;
+  vip?: boolean;
+  vip_info?: { exp_text?: string };
+  referrals?: { totalReferrals?: number };
+  shrine?: boolean;
+  inventory?: Record<string, string | number>;
+  collectibles?: Record<string, unknown>;
+  wardrobe?: Record<string, number>;
+  [key: string]: unknown;
+}
+
+export interface NormalizedFarmData {
+  source?: string;
+  isFromCache?: boolean;
+  unchangedByUpdatedAt?: boolean;
+  officialUpdatedAt?: string | number;
+  officialError?: string | null;
+  inventory?: Record<string, string | number>;
+  wardrobe?: Record<string, number>;
+  land?: NormalizedFarmLand;
+  bumpkin?: {
+    experience?: number;
+    level?: number;
+    equipped?: Record<string, string>;
+    skills?: Record<string, number>;
+  } | null;
+  [key: string]: unknown;
+}
+
 /**
  * Normaliza os dados retornados de ambas as APIs para manter compatibilidade no UI
  */
-export function normalizeFarmResponse(rawData: { bumpkin?: { experience?: number; level?: number; equipped?: Record<string, string>; skills?: Record<string, number> }; inventory?: Record<string, string | number>; wardrobe?: Record<string, number>; coins?: number; gem?: number; [key: string]: unknown }, source: string) {
+export function normalizeFarmResponse(rawData: { bumpkin?: { experience?: number; level?: number; equipped?: Record<string, string>; skills?: Record<string, number> }; inventory?: Record<string, string | number>; wardrobe?: Record<string, number>; coins?: number; gem?: number; [key: string]: unknown }, source: string): NormalizedFarmData | null {
   if (!rawData) return null;
 
   // Se vier da API Oficial (sunflower-land.com)
@@ -169,7 +209,7 @@ export function normalizeFarmResponse(rawData: { bumpkin?: { experience?: number
     const computedLevel = f.bumpkin?.experience ? getBumpkinLevel(f.bumpkin.experience) : (f.bumpkin?.level || f.level || 1);
 
     // Unifica inventário sem duplicar: itens do baú + collectibles posicionados na ilha + wearables do wardrobe
-    const fullInventory: Record<string, unknown> = {};
+    const fullInventory: Record<string, number> = {};
 
     const findExistingKey = (target: Record<string, number>, name: string) => {
       if (!name) return null;
@@ -193,7 +233,7 @@ export function normalizeFarmResponse(rawData: { bumpkin?: { experience?: number
       Object.entries(f.inventory).forEach(([itemName, rawQty]) => {
         const count = Number(rawQty) || 0;
         if (count > 0 && itemName) {
-          setOrMax(fullInventory as unknown as Record<string, number>, itemName, count);
+          setOrMax(fullInventory, itemName, count);
         }
       });
     }
@@ -205,7 +245,7 @@ export function normalizeFarmResponse(rawData: { bumpkin?: { experience?: number
       Object.entries(f.collectibles).forEach(([collName, items]) => {
         const count = Array.isArray(items) ? items.length : Number(items || 0);
         if (count > 0 && collName) {
-          setOrMax(fullInventory as unknown as Record<string, number>, collName, count);
+          setOrMax(fullInventory, collName, count);
         }
       });
     }
@@ -218,7 +258,7 @@ export function normalizeFarmResponse(rawData: { bumpkin?: { experience?: number
           const cleanName = wName.trim();
           const isParsnip = cleanName.toLowerCase() === 'parsnip';
           const keyName = isParsnip ? 'Parsnip (Wearable)' : cleanName;
-          setOrMax(fullInventory as unknown as Record<string, number>, keyName, count);
+          setOrMax(fullInventory, keyName, count);
         }
       });
     }
@@ -230,7 +270,7 @@ export function normalizeFarmResponse(rawData: { bumpkin?: { experience?: number
           const cleanName = eqItem.trim();
           const isParsnip = cleanName.toLowerCase() === 'parsnip';
           const keyName = isParsnip ? 'Parsnip (Wearable)' : cleanName;
-          const existingKey = findExistingKey(fullInventory as unknown as Record<string, number>, keyName);
+          const existingKey = findExistingKey(fullInventory, keyName);
           if (!existingKey || Number(fullInventory[existingKey]) <= 0) {
             fullInventory[keyName] = 1;
           }
@@ -244,7 +284,7 @@ export function normalizeFarmResponse(rawData: { bumpkin?: { experience?: number
       wardrobe: f.wardrobe || {},
       land: {
         id: f.id,
-        type: (typeof f.island === 'string' ? f.island : f.island?.type) || f.island || 'volcano',
+        type: (typeof f.island === 'string' ? f.island : f.island?.type) || 'volcano',
         level: computedLevel,
         coins: f.coins || 0,
         balance: parseFloat(String(f.balance || 0)),
@@ -270,7 +310,7 @@ export function normalizeFarmResponse(rawData: { bumpkin?: { experience?: number
   // Se vier do Agregador Público (sfl.world)
   return {
     source: 'public',
-    land: rawData.land || rawData,
+    land: (rawData.land as NormalizedFarmLand | undefined) || (rawData as NormalizedFarmLand),
     bumpkin: rawData.bumpkin || null
   };
 }
@@ -278,7 +318,7 @@ export function normalizeFarmResponse(rawData: { bumpkin?: { experience?: number
 /**
  * Orquestrador Dual com Fallback e Cache por TTL
  */
-export async function fetchFarmDataSmart({ farmId, apiKey = '', forceRefresh = false }: { farmId: number | string, apiKey?: string, forceRefresh?: boolean }) {
+export async function fetchFarmDataSmart({ farmId, apiKey = '', forceRefresh = false }: { farmId: number | string, apiKey?: string, forceRefresh?: boolean }): Promise<NormalizedFarmData | null> {
   if (!farmId) return null;
   const cacheKey = `farm_${farmId}`;
 
@@ -286,16 +326,17 @@ export async function fetchFarmDataSmart({ farmId, apiKey = '', forceRefresh = f
   if (!forceRefresh) {
     const cached = getCachedData(cacheKey);
     if (cached && !cached.isExpired) {
+      const cachedFarm = cached.data as NormalizedFarmData | undefined;
       // Se o usuário passou apiKey mas o cache em disco é de fonte pública (sem inventário), ignorar o cache e buscar a oficial!
       const hasApiKey = Boolean(apiKey && apiKey.trim().startsWith('sfl.'));
-      const isPublicCache = cached.data?.source === 'public' || (!cached.data?.inventory && !cached.data?.land?.inventory);
-      if (!(hasApiKey && isPublicCache)) {
-        return { ...cached.data, isFromCache: true };
+      const isPublicCache = cachedFarm?.source === 'public' || (!cachedFarm?.inventory && !cachedFarm?.land?.inventory);
+      if (!(hasApiKey && isPublicCache) && cachedFarm) {
+        return { ...cachedFarm, isFromCache: true };
       }
     }
   }
 
-  let result: Record<string, unknown> | null = null;
+  let result: NormalizedFarmData | null = null;
   let officialErrorMsg: string | null = null;
   
   // 2. Tentar Endpoint Oficial Autenticado se houver chave sfl.*
@@ -303,16 +344,17 @@ export async function fetchFarmDataSmart({ farmId, apiKey = '', forceRefresh = f
     try {
       const rawOfficial = await fetchOfficialFarmData(farmId, apiKey);
       const cached = getCachedData(cacheKey);
+      const cachedFarm = cached?.data as NormalizedFarmData | undefined;
       // Polling barato via updatedAt: se o save na API oficial não mudou, reaproveita o objeto já normalizado
       if (
-        cached?.data &&
+        cachedFarm &&
         rawOfficial?.updatedAt &&
-        cached.data.officialUpdatedAt === rawOfficial.updatedAt
+        cachedFarm.officialUpdatedAt === rawOfficial.updatedAt
       ) {
-        setCachedData(cacheKey, cached.data);
-        return { ...cached.data, isFromCache: true, unchangedByUpdatedAt: true };
+        setCachedData(cacheKey, cachedFarm);
+        return { ...cachedFarm, isFromCache: true, unchangedByUpdatedAt: true };
       }
-      result = normalizeFarmResponse(rawOfficial, 'official') as Record<string, unknown>;
+      result = normalizeFarmResponse(rawOfficial, 'official');
       if (result && rawOfficial?.updatedAt) {
         result.officialUpdatedAt = rawOfficial.updatedAt;
       }
@@ -327,7 +369,7 @@ export async function fetchFarmDataSmart({ farmId, apiKey = '', forceRefresh = f
     try {
       const rawPublic = await fetchPublicLandData(farmId);
       if (rawPublic && rawPublic.land) {
-        result = normalizeFarmResponse(rawPublic, 'public') as Record<string, unknown>;
+        result = normalizeFarmResponse(rawPublic, 'public');
         if (officialErrorMsg && result) {
           result.officialError = officialErrorMsg;
         }
@@ -340,8 +382,9 @@ export async function fetchFarmDataSmart({ farmId, apiKey = '', forceRefresh = f
   // 4. Se ambas falharem, retornar Cache antigo se existir
   if (!result) {
     const cached = getCachedData(cacheKey);
-    if (cached) {
-      return { ...cached.data, isFromCache: true, source: cached.data.source || 'cache' };
+    const cachedFarm = cached?.data as NormalizedFarmData | undefined;
+    if (cachedFarm) {
+      return { ...cachedFarm, isFromCache: true, source: cachedFarm.source || 'cache' };
     }
     throw new Error('Não foi possível obter dados da fazenda em nenhum endpoint ou cache.');
   }
@@ -398,24 +441,29 @@ export async function fetchNftMarketData(forceRefresh: boolean = false) {
     const collectibles = Array.isArray(data.collectibles) ? data.collectibles : [];
     const wearables = Array.isArray(data.wearables) ? data.wearables : [];
 
-    const boostCollectibles = collectibles
+    const boostCollectibles: NftItem[] = collectibles
       .filter((item: Record<string, unknown>) => item && item.have_boost === 1 && item.name)
-      .map((item: Record<string, unknown>) => ({
+      .map((item: Record<string, unknown>): NftItem => ({
         ...item,
-        displayName: item.name, // collectibles usam o próprio nome como displayName
+        id: Number(item.id) || 0,
+        name: String(item.name),
+        displayName: String(item.name), // collectibles usam o próprio nome como displayName
         collection: 'collectibles',
         floor: Number(item.floor) || 0,
         lastSalePrice: Number(item.lastSalePrice) || 0,
         image: `https://sunflower-land.com/play/erc1155/images/${item.id}.webp`
       }));
 
-    const boostWearables = wearables
+    const boostWearables: NftItem[] = wearables
       .filter((item: Record<string, unknown>) => item && item.have_boost === 1 && item.name)
-      .map((item: Record<string, unknown>) => {
-        const isParsnipWearable = String(item.name).toLowerCase() === 'parsnip';
-        const displayName = isParsnipWearable ? 'Parsnip (Wearable)' : item.name;
+      .map((item: Record<string, unknown>): NftItem => {
+        const rawName = String(item.name);
+        const isParsnipWearable = rawName.toLowerCase() === 'parsnip';
+        const displayName = isParsnipWearable ? 'Parsnip (Wearable)' : rawName;
         return {
           ...item,
+          id: Number(item.id) || 0,
+          name: rawName,
           displayName,
           collection: 'wearables',
           floor: Number(item.floor) || 0,
@@ -424,9 +472,9 @@ export async function fetchNftMarketData(forceRefresh: boolean = false) {
         };
       });
 
-    const allBoosts = [...boostCollectibles, ...boostWearables];
+    const allBoosts: NftItem[] = [...boostCollectibles, ...boostWearables];
 
-    const { byName, byId, byKey } = buildNftIndex(allBoosts as unknown as NftItem[]);
+    const { byName, byId, byKey } = buildNftIndex(allBoosts);
 
     const result = {
       list: allBoosts,

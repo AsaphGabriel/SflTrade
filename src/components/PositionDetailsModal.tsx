@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { t } from '../i18n';
 import { handleImageError, getItemImageUrl } from '../utils/imageFallback';
 import { positivePriceSchema } from '../utils/validation';
+import type { Transaction } from '../types/models';
 
 function getItemIcon(itemName: string) {
  return getItemImageUrl(itemName);
@@ -43,12 +44,12 @@ function formatarMoeda(valor: number | string | undefined | null, currency: stri
 
 
 export interface PositionDetailsModalProps {
- position: { nome: string; qty?: number; precoMedio?: number; cotacaoMediaFlowerUsd?: number; custoTotalUsd?: number; valorVendaLiquidoTotalUsd?: number; lucroAbsolutoUsd?: number; lucroPercentualUsd?: number; currentPrice?: number; cotacaoFlowerUsd?: number; isNft?: boolean; boost_text?: string; totalSflValue?: number; lucroAbsolutoMoeda?: number; lucroPercentualMoeda?: number; image?: string; collection?: string; nft_id?: string | number; } | null;
- allTransactions?: { id: string; type: string; recurso?: string; qty?: number; totalPrice?: number; unitPrice?: number; total_price_usd?: number; timestamp?: string | number; created_at?: string | number; flower_usd_rate?: number; price_sfl?: number; quantity?: number; }[];
+ position: { nome: string; qty?: number; precoMedio?: number; cotacaoMediaFlowerUsd?: number; custoTotalUsd?: number; valorVendaLiquidoTotalUsd?: number; lucroAbsolutoUsd?: number; lucroPercentualUsd?: number; currentPrice?: number; cotacaoFlowerUsd?: number; isNft?: boolean; boost_text?: string; totalSflValue?: number; lucroAbsolutoMoeda?: number; lucroPercentualMoeda?: number; image?: string | null; collection?: string; nft_id?: string | number | null; } | null;
+ allTransactions?: Transaction[];
  currentLang?: string;
  selectedCurrency?: string;
  onUpdateCustomAvgPrice?: (name: string, avgSfl: number | string | null, flowerUsdRate: number | string | null) => void;
- onUpdateTransactionPrice?: (txId: string, val: string | number) => Promise<boolean> | void;
+ onUpdateTransactionPrice?: (txId: number | string, val: string | number) => Promise<boolean> | void;
  onClose: () => void;
 }
 
@@ -112,8 +113,8 @@ const PositionDetailsModal: React.FC<PositionDetailsModalProps> = ({
  };
 
  const resourceTxList = (Array.isArray(allTransactions) ? allTransactions : [])
-  .filter((t: { recurso?: string; }) => t && t.recurso && nome && String(t.recurso).toLowerCase() === String(nome).toLowerCase())
-  .sort((a: { id?: string; timestamp?: string | number; created_at?: string | number }, b: { id?: string; timestamp?: string | number; created_at?: string | number }) => {
+  .filter((tx: Transaction) => Boolean(tx && tx.recurso && nome && String(tx.recurso).toLowerCase() === String(nome).toLowerCase()))
+  .sort((a: Transaction, b: Transaction) => {
    const timeA = new Date(a.timestamp || a.created_at || a.id || 0).getTime() || 0;
    const timeB = new Date(b.timestamp || b.created_at || b.id || 0).getTime() || 0;
    return timeB - timeA;
@@ -342,9 +343,10 @@ const PositionDetailsModal: React.FC<PositionDetailsModalProps> = ({
        </div>
       ) : (
        <div className="space-y-1.5 max-h-36 overflow-y-auto scrollbar-thin scrollbar-thumb-slate-700">
-        {resourceTxList.map((tx: { id: string; recurso?: string; tipo?: string; cotacao_entrada_usd?: number; token_price_usd_at_purchase?: number; timestamp?: string | number; created_at?: string | number; type?: string; qty?: number; totalPrice?: number; unitPrice?: number; total_price_usd?: number; }, idx: number) => {
+        {resourceTxList.map((tx: Transaction, idx: number) => {
          const isBuy = tx.tipo === 'buy';
-         const dateFormatted = new Date(tx.timestamp || tx.created_at || tx.id).toLocaleDateString(currentLang === 'pt' ? 'pt-BR' : 'en-US', {
+         const txIdStr = tx.id !== undefined ? String(tx.id) : '';
+         const dateFormatted = new Date(tx.timestamp || tx.created_at || txIdStr).toLocaleDateString(currentLang === 'pt' ? 'pt-BR' : 'en-US', {
           day: '2-digit',
           month: '2-digit',
           hour: '2-digit',
@@ -352,11 +354,11 @@ const PositionDetailsModal: React.FC<PositionDetailsModalProps> = ({
          });
          const cotacaoTx = tx.cotacao_entrada_usd || tx.token_price_usd_at_purchase || cotacaoMediaFlowerUsd || 0.05;
          const totalUsd = tx.total_price_usd || ((tx.totalPrice || 0) * cotacaoTx);
-         const stableKey = tx.id || `${tx.recurso || 'tx'}-${tx.timestamp || 'ts'}-${idx}`;
+         const stableKey = txIdStr || `${tx.recurso || 'tx'}-${tx.timestamp || 'ts'}-${idx}`;
 
          return (
           <div key={stableKey} className="bg-slate-900/90 p-2 rounded-xl border border-slate-800/80 text-[11px] font-mono">
-           {editingTxId === tx.id ? (
+           {txIdStr && editingTxId === txIdStr ? (
             <div className="flex flex-col gap-1.5">
              <div className="flex justify-between items-center text-slate-300">
               <span>{dateFormatted} - {isBuy ? 'Buy' : 'Sell'} {formatarPreco(tx.qty)} un</span>
@@ -375,7 +377,7 @@ const PositionDetailsModal: React.FC<PositionDetailsModalProps> = ({
              </div>
              <div className="flex gap-2 mt-1">
               <button
-               onClick={() => handleSaveTx(tx.id)}
+               onClick={() => handleSaveTx(txIdStr)}
                disabled={isSavingTx}
                className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white py-1 rounded text-xs font-bold transition disabled:opacity-50"
               >
@@ -403,9 +405,9 @@ const PositionDetailsModal: React.FC<PositionDetailsModalProps> = ({
               </div>
               <div className="text-[9px] text-slate-500 mt-0.5 flex items-center gap-1">
                <span>{dateFormatted} • $FLOWER: ${cotacaoTx.toFixed(4)}</span>
-               {onUpdateTransactionPrice && tx.id && (
+               {onUpdateTransactionPrice && txIdStr && (
                 <button 
-                 onClick={() => handleEditTx(tx.id, cotacaoTx)}
+                 onClick={() => handleEditTx(txIdStr, cotacaoTx)}
                  className="text-amber-400 hover:text-amber-300 transition px-1 inline-flex items-center gap-1 font-semibold text-[10px]"
                  title={currentLang === 'pt' ? 'Editar preço de compra' : 'Edit purchase price'}
                 >

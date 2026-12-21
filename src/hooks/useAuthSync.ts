@@ -2,15 +2,18 @@ import { User } from '@supabase/supabase-js';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { onAuthStateChange } from '../services/authService';
 import { fetchRemoteUserData, syncLocalToSupabase } from '../services/syncService';
+import type { Transaction } from '../types/models';
+import { debugLog } from '../utils/logger';
 
 export default function useAuthSync(onSettingsSynced?: (settings: Record<string, unknown>) => void) {
   const [user, setUser] = useState<User | null>(null);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
-  const [transactions, setTransactions] = useState(() => {
+  const [transactions, setTransactions] = useState<Transaction[]>(() => {
     try {
-      return JSON.parse(localStorage.getItem('sfl_transactions') || '[]') || [];
-    } catch (e: unknown) {
+      const parsed = JSON.parse(localStorage.getItem('sfl_transactions') || '[]');
+      return Array.isArray(parsed) ? (parsed as Transaction[]) : [];
+    } catch (_e: unknown) {
       return [];
     }
   });
@@ -22,13 +25,13 @@ export default function useAuthSync(onSettingsSynced?: (settings: Record<string,
   const syncCloud = useCallback(async (targetUser: User | null = user, isManual: boolean = false) => {
     if (!targetUser) return;
     if (isSyncingRef.current) {
-      console.log('[MarketData] Sincronização já em andamento, ignorando nova chamada.');
+      debugLog('[MarketData] Sincronização já em andamento, ignorando nova chamada.');
       return;
     }
 
     const now = Date.now();
     if (!isManual && now - lastBackgroundSyncRef.current < 60000) {
-      console.log('[MarketData] Sincronização em segundo plano ignorada (cooldown de 60s ativo).');
+      debugLog('[MarketData] Sincronização em segundo plano ignorada (cooldown de 60s ativo).');
       return;
     }
 
@@ -51,10 +54,11 @@ export default function useAuthSync(onSettingsSynced?: (settings: Record<string,
       const remote = await fetchRemoteUserData(targetUser.id);
 
       if (remote && remote.transactions && remote.transactions.length > 0) {
-        const formattedRemoteTxs = remote.transactions.map((rt: { id: string; type: string; quantity: number; total_sfl: number; total_usd: number; resource_id: string; created_at: string; price_sfl: number; token_price_usd_at_purchase: number; [key: string]: unknown }) => ({
+        const formattedRemoteTxs: Transaction[] = remote.transactions.map((rt: { id: string; type: string; quantity: number; total_sfl: number; total_usd: number; resource_id: string; created_at: string; price_sfl: number; token_price_usd_at_purchase: number; [key: string]: unknown }) => ({
           id: rt.id,
+          nome: rt.resource_id,
           recurso: rt.resource_id,
-          tipo: rt.type ? rt.type.toLowerCase() : 'buy',
+          tipo: rt.type && rt.type.toLowerCase() === 'sell' ? 'sell' : 'buy',
           qty: Number(rt.quantity),
           unitPrice: Number(rt.price_sfl),
           cotacao_entrada_usd: Number(rt.token_price_usd_at_purchase),
@@ -62,8 +66,8 @@ export default function useAuthSync(onSettingsSynced?: (settings: Record<string,
           total_price_usd: Number(rt.total_usd),
           timestamp: rt.created_at,
           isNft: Boolean(rt.nft_id),
-          nft_id: rt.nft_id || null,
-          boost_text: rt.boost_text || ''
+          nft_id: typeof rt.nft_id === 'string' || typeof rt.nft_id === 'number' ? rt.nft_id : null,
+          boost_text: typeof rt.boost_text === 'string' ? rt.boost_text : ''
         }));
 
         setTransactions(formattedRemoteTxs);
@@ -73,7 +77,7 @@ export default function useAuthSync(onSettingsSynced?: (settings: Record<string,
       if (remote && remote.settings && onSettingsSynced) {
         onSettingsSynced(remote.settings);
       }
-      console.log('[MarketData] Sincronização cloud concluída com sucesso!');
+      debugLog('[MarketData] Sincronização cloud concluída com sucesso!');
     } catch (err: unknown) {
       console.warn('[MarketData] Erro ao realizar syncCloud:', (err as Error)?.message || err);
     } finally {
@@ -105,8 +109,8 @@ export default function useAuthSync(onSettingsSynced?: (settings: Record<string,
       }
     };
     initAuth();
-    subscription = onAuthStateChange(async (_event: string, session) => {
-      const currentUser = (session?.user ?? null) as User | null;
+    subscription = onAuthStateChange(async (_event, session) => {
+      const currentUser = session?.user ?? null;
       setUser(currentUser);
 
       if (currentUser && !initialSyncDone.current) {

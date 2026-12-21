@@ -34,7 +34,7 @@ export default function useMarketPrices(user?: User | null) {
   const [currentLang, setCurrentLang] = useState(localStorage.getItem('sfl_lang') || 'en');
   const [selectedCurrency, setSelectedCurrency] = useState(localStorage.getItem('sfl_currency') || 'usd');
 
-  const [marketData, setMarketData] = useState(DADOS_PRECOS_INICIAIS);
+  const [marketData, setMarketData] = useState<Record<string, number>>(DADOS_PRECOS_INICIAIS);
   const [nftMarketData, setNftMarketData] = useState<{ list: NftItem[]; byName: Record<string, NftItem>; byId: Record<string, NftItem>; byKey: Record<string, NftItem> }>({ list: [], byName: {}, byId: {}, byKey: {} });
   const [currencyRates, setCurrencyRates] = useState({ usd: 0.0679, brl: 0.4419, eur: 0.0754, sgd: 0.1117, pol: 1.194 });
   const [updatedTimeText, setUpdatedTimeText] = useState('');
@@ -90,17 +90,19 @@ export default function useMarketPrices(user?: User | null) {
     }
   }, [user, selectedIsland, isVip, isShrine]);
 
-  const updateCustomAvgPrice = useCallback((resourceName: string, avgSfl: number, flowerUsdRate: number) => {
+  const updateCustomAvgPrice = useCallback((resourceName: string, avgSfl: number | string | null, flowerUsdRate: number | string | null) => {
     setCustomAvgPrices((prev: Record<string, { avgSfl?: number | null; flowerUsdRate?: number | null; sfl?: number; usd?: number; avgUsd?: number | null }> | undefined) => {
       const updated = { ...prev };
       if (!resourceName) return updated;
       const key = resourceName.toLowerCase();
 
-      if (avgSfl === null && flowerUsdRate === null) {
+      if ((avgSfl === null || avgSfl === '') && (flowerUsdRate === null || flowerUsdRate === '')) {
         delete updated[key];
       } else {
-        const sflVal = (avgSfl !== undefined && avgSfl !== null && !isNaN(avgSfl)) ? Number(avgSfl) : (updated[key]?.avgSfl ?? null);
-        const flowerRateVal = (flowerUsdRate !== undefined && flowerUsdRate !== null && !isNaN(flowerUsdRate)) ? Number(flowerUsdRate) : (updated[key]?.flowerUsdRate ?? null);
+        const parsedSfl = (avgSfl !== undefined && avgSfl !== null && avgSfl !== '' && !isNaN(Number(avgSfl))) ? Number(avgSfl) : null;
+        const parsedRate = (flowerUsdRate !== undefined && flowerUsdRate !== null && flowerUsdRate !== '' && !isNaN(Number(flowerUsdRate))) ? Number(flowerUsdRate) : null;
+        const sflVal = parsedSfl !== null ? parsedSfl : (updated[key]?.avgSfl ?? null);
+        const flowerRateVal = parsedRate !== null ? parsedRate : (updated[key]?.flowerUsdRate ?? null);
         const avgUsdVal = (sflVal !== null && flowerRateVal !== null) ? (sflVal * flowerRateVal) : null;
 
         updated[key] = {
@@ -145,9 +147,9 @@ export default function useMarketPrices(user?: User | null) {
     try {
       const dataPrices = await fetchWithFallback('https://sfl.world/api/v1/prices');
       if (dataPrices) {
-        const p2pData = dataPrices.data?.p2p || dataPrices.p2p;
+        const p2pData = (dataPrices.data?.p2p || dataPrices.p2p) as Record<string, number> | undefined;
         if (p2pData) {
-          setMarketData((prev: Record<string, unknown>) => ({ ...prev, ...p2pData }));
+          setMarketData((prev: Record<string, number>) => ({ ...prev, ...p2pData }));
           setTimeout(() => {
             recordDailySnapshot(fetchedUsd, p2pData);
           }, 50);

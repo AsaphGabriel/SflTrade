@@ -6,6 +6,7 @@ import { handleImageError, getItemImageUrl } from '../utils/imageFallback';
 import Icon from './Icon';
 import { nftTripleKey } from '../services/historyService';
 import type { NftItem } from '../services/historyService';
+import type { NormalizedFarmData } from '../services/api';
 
 export interface InventoryItem {
  id?: string;
@@ -88,16 +89,10 @@ const StatCard = ({ label, value, subValue, icon, colorClass = "text-amber-400" 
 export interface FarmDashboardProps {
  mode?: 'perfil' | 'inventory' | 'info';
  setMode?: (mode: 'perfil' | 'inventory' | 'info') => void;
- farmData?: {
-  bumpkin?: { experience?: number; level?: number; equipped?: Record<string, string>; skills?: Record<string, number>; };
-  land?: { verified?: boolean; vip?: boolean; vip_info?: { exp_text?: string; }; referrals?: { totalReferrals?: number; }; level?: number; coins?: number; gem?: number; marks?: number; charm?: number; cheer?: number; taxResource?: number; type?: string; balance?: number | string; };
-  inventory?: Record<string, string | number>;
-  wardrobe?: Record<string, number>;
-  id?: string | number; source?: string; isFromCache?: boolean; officialError?: string | null;
- } | null;
+ farmData?: NormalizedFarmData | null;
  loading?: boolean;
  marketData?: Record<string, number>;
- nftMarketData?: { byName?: Record<string, { id?: string | number; source?: string; isFromCache?: boolean; officialError?: string | null; name?: string; floor?: number; [key: string]: unknown }>; [key: string]: unknown };
+ nftMarketData?: { byName?: Record<string, NftItem>; list?: NftItem[]; [key: string]: unknown };
  flowerPrice?: number;
  selectedCurrency?: string;
  currentLang?: string;
@@ -107,9 +102,9 @@ export interface FarmDashboardProps {
  setApiKey?: (key: string) => void;
  onSaveProfile?: () => void;
  profileMsg?: { text: string; type: string };
- searchFarm?: (query?: string, apiKeyOverride?: string, forceRefresh?: boolean) => Promise<void> | void;
+ searchFarm?: (query?: string | number, apiKeyOverride?: string | null, forceRefresh?: boolean) => Promise<void> | void;
  user?: User | null;
- syncCloud?: (user?: Record<string, unknown> | null, force?: boolean) => Promise<void> | void;
+ syncCloud?: (targetUser?: User | null, force?: boolean) => Promise<void> | void;
  isSyncing?: boolean;
  onOpenAuthModal?: () => void;
  onNavigateTab?: (tab: string) => void;
@@ -414,7 +409,7 @@ const FarmDashboard: React.FC<FarmDashboardProps> = ({
      <div className="flex items-center gap-2 w-full md:w-auto">
       {user && (
        <button
-        onClick={() => syncCloud(user as any, true)}
+        onClick={() => syncCloud(user, true)}
         disabled={isSyncing}
         className="px-3.5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-xl text-xs transition flex items-center gap-1"
        >

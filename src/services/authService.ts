@@ -1,3 +1,4 @@
+import type { AuthChangeEvent, Session } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 
 /**
@@ -29,7 +30,7 @@ export async function signInWithPassword({ email, password }: { email: string; p
  */
 export async function signInWithOtp({ email }: { email: string }) {
   // Constrói o redirecionamento preservando a rota base (/SflTrade/) no GitHub Pages
-  const basePath = (import.meta as any).env?.BASE_URL || '/';
+  const basePath = import.meta.env?.BASE_URL || '/';
   const cleanBase = basePath.endsWith('/') ? basePath : `${basePath}/`;
   const redirectUrl = `${window.location.origin}${cleanBase}`;
 
@@ -72,8 +73,8 @@ export async function getUser() {
 /**
  * Escutar mudanças de estado de autenticação
  */
-export function onAuthStateChange(callback: (event: string, session: { user: { id: string; email?: string } } | null) => void) {
-  const { data: { subscription } } = supabase.auth.onAuthStateChange((event: string, session: { user: { id: string; email?: string } } | null) => {
+export function onAuthStateChange(callback: (event: AuthChangeEvent, session: Session | null) => void) {
+  const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
     callback(event, session);
   });
   return subscription;

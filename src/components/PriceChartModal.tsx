@@ -5,8 +5,27 @@ import { PriceChartSVG, ChartPoint } from './charts/PriceChartSVG';
 import Icon from './Icon';
 import TradeableOrderbookPanel from './TradeableOrderbookPanel';
 
+export type ChartResourceTarget =
+  | string
+  | {
+      id?: string | number;
+      nft_id?: string | number | null;
+      name?: string;
+      displayName?: string;
+      resource?: string;
+      floor?: number;
+      currentPrice?: number;
+      currentPriceSfl?: number;
+      price?: number;
+      boost_text?: string;
+      isNft?: boolean;
+      collection?: string;
+      timeframe?: string;
+      [key: string]: unknown;
+    };
+
 export interface PriceChartModalProps {
-  resourceId?: string | { id?: string | number; name?: string; floor?: number; boost_text?: string; isNft?: boolean; collection?: string; timeframe?: string; [key: string]: unknown; };
+  resourceId?: ChartResourceTarget;
   isToken?: boolean;
   flowerPriceUsd?: number;
   flowerPrice?: number;
@@ -67,11 +86,11 @@ const PriceChartModal: React.FC<PriceChartModalProps> = ({
       try {
         let data: ChartPoint[] = [];
         if (isToken) {
-          data = await fetchTokenHistory(timeframe, flowerPriceUsd as any) as any;
-        } else if (isNftObj && targetNftId !== null) {
-          data = await fetchNftHistory(targetNftId as string | number, timeframe, targetFloor as any, targetRawName, targetCollection) as any;
+          data = await fetchTokenHistory(timeframe, flowerPriceUsd);
+        } else if (isNftObj && targetNftId !== null && targetNftId !== undefined) {
+          data = await fetchNftHistory(targetNftId, timeframe, targetFloor, targetRawName, targetCollection);
         } else if (targetName) {
-          data = await fetchResourceHistory(targetName as string, timeframe, currentPriceRef as any) as any;
+          data = await fetchResourceHistory(String(targetName), timeframe, currentPriceRef);
         }
 
 if (isMounted) {

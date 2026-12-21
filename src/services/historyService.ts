@@ -9,11 +9,15 @@ export interface MarketDataRecord {
   [key: string]: number;
 }
 
+export type TimeframeOption = '24h' | '7D' | '30D' | '90D';
+
 export interface NftItem {
   id: number;
+  nft_id?: number;
   name: string;
   collection?: string;
   floor: number;
+  currentPrice?: number;
   lastSalePrice?: number;
   supply?: number;
   boost_text?: string;
@@ -21,6 +25,14 @@ export interface NftItem {
   image?: string;
   have_boost?: number;
   [key: string]: unknown;
+}
+
+interface HourlyHistoryEntry {
+  hourKey?: string;
+  day?: string;
+  timestamp?: string;
+  token_price_usd?: number;
+  resources?: Record<string, number>;
 }
 
 export interface HistoryPoint {
@@ -55,6 +67,7 @@ export interface HistoryPoint {
   token_price_usd?: number;
 }
 import { supabase } from './supabase';
+import { debugLog } from '../utils/logger';
 import { computeChangePct, rankMovers, getTargetTimestamp, getActualTimeframeLabel, MoverItem, MarketMoversResult } from '../utils/marketMath';
 
 const TOKEN_CACHE_KEY = 'sfl_token_history_cache';
@@ -75,10 +88,11 @@ const CURRENT_CACHE_VERSION = 'v1.5.0_global_supabase';
  * 1. LIMPEZA AUTOMÁTICA DE CACHE LEGADO
  */
 export function purgeLegacyMockCache() {
+  if (typeof localStorage === 'undefined') return;
   try {
     const savedVer = localStorage.getItem(CACHE_VERSION_KEY);
     if (savedVer !== CURRENT_CACHE_VERSION) {
-      console.log('[HistoryService] Atualizando estrutura de cache para histórico global Supabase...');
+      debugLog('[HistoryService] Atualizando estrutura de cache para histórico global Supabase...');
 
       localStorage.removeItem(TOKEN_CACHE_KEY);
 
@@ -126,10 +140,10 @@ function getLocalCache(key: string) {
 /**
  * Utilitário linear O(N) para calcular média móvel (Simple Moving Average - SMA) sem travamentos de CPU
  */
-export function calculateMovingAverage(data: Record<string, unknown>[] = [], windowSize: number = 7, valueKey: string = 'price_sfl') {
+export function calculateMovingAverage(data: HistoryPoint[] = [], windowSize: number = 7, valueKey: keyof HistoryPoint = 'price_sfl'): HistoryPoint[] {
   if (!Array.isArray(data) || data.length === 0) return [];
   const safeWindow = Math.max(1, windowSize);
-  const result: Record<string, unknown>[] = [];
+  const result: HistoryPoint[] = [];
   let runningSum = 0;
 
   for (let i = 0; i < data.length; i++) {
@@ -141,10 +155,13 @@ export function calculateMovingAverage(data: Record<string, unknown>[] = [], win
     }
     const count = Math.min(i + 1, safeWindow);
     const avg = count > 0 ? runningSum / count : 0;
-    result.push({
-      ...data[i],
-      [`sma_${windowSize}d`]: Number(avg.toFixed(6))
-    });
+    const nextPoint: HistoryPoint = { ...data[i] };
+    if (windowSize === 7) {
+      nextPoint.sma_7d = Number(avg.toFixed(6));
+    } else if (windowSize === 30) {
+      nextPoint.sma_30d = Number(avg.toFixed(6));
+    }
+    result.push(nextPoint);
   }
   return result;
 }
@@ -176,15 +193,15 @@ export function recordDailySnapshot(tokenPriceUsd: number = 0.05, marketData: Re
 
     // 1. Grava no localStorage local ('sfl_hourly_history')
     const rawHourly = localStorage.getItem(HOURLY_HISTORY_KEY);
-    let hourlyHistory = rawHourly ? JSON.parse(rawHourly) : [];
+    let hourlyHistory: HourlyHistoryEntry[] = rawHourly ? JSON.parse(rawHourly) : [];
     if (!Array.isArray(hourlyHistory)) hourlyHistory = [];
 
     const cutoffDate = new Date();
     cutoffDate.setDate(cutoffDate.getDate() - 90);
     const cutoffStr = cutoffDate.toISOString().split('T')[0];
-    hourlyHistory = hourlyHistory.filter((h: Record<string, any>) => (h.day || h.hourKey) >= cutoffStr);
+    hourlyHistory = hourlyHistory.filter((h: HourlyHistoryEntry) => (h.day || h.hourKey || '') >= cutoffStr);
 
-    const existingHourlyIndex = hourlyHistory.findIndex((h: Record<string, any>) => h.hourKey === hourKey);
+    const existingHourlyIndex = hourlyHistory.findIndex((h: HourlyHistoryEntry) => h.hourKey === hourKey);
     if (existingHourlyIndex >= 0) {
       hourlyHistory[existingHourlyIndex] = {
         ...hourlyHistory[existingHourlyIndex],
@@ -205,12 +222,12 @@ export function recordDailySnapshot(tokenPriceUsd: number = 0.05, marketData: Re
       });
     }
 
-    hourlyHistory.sort((a: Record<string, any>, b: Record<string, any>) => (a.hourKey || a.day).localeCompare(b.hourKey || b.day));
+    hourlyHistory.sort((a: HourlyHistoryEntry, b: HourlyHistoryEntry) => (a.hourKey || a.day || '').localeCompare(b.hourKey || b.day || ''));
 
     // Downsampling: mantém todas as horas dos últimos 7 dias; para dias anteriores (até 90 dias), mantém apenas 1 amostra diária
     const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-    const seenDays = new Set();
-    hourlyHistory = hourlyHistory.filter((h: Record<string, any>) => {
+    const seenDays = new Set<string>();
+    hourlyHistory = hourlyHistory.filter((h: HourlyHistoryEntry) => {
       const hDay = h.day || (h.hourKey ? h.hourKey.split(' ')[0] : null);
       if (hDay && hDay >= sevenDaysAgo) return true; // Mantém todas as horas dos últimos 7 dias
       if (hDay && seenDays.has(hDay)) return false; // Remove horas intermediárias de dias antigos
@@ -353,18 +370,25 @@ export interface RawHistoryPoint {
   timestamp?: string;
   day?: string;
   floor_sfl?: number;
+  floor_usd?: number;
   avg_floor_sfl?: number;
+  avg_floor_usd?: number;
+  min_price_sfl?: number;
+  max_price_sfl?: number;
+  sma_7d_sfl?: number | null;
+  sma_30d_sfl?: number | null;
+  last_sale_sfl?: number | null;
   price_sfl?: number;
   avg_price_sfl?: number;
   price_usd?: number;
   price?: number;
+  volume?: number;
   isInitialData?: boolean;
   t?: number;
   p?: number;
-  [key: string]: unknown;
 }
 
-export function aggregateHistoryByInterval(rawData: RawHistoryPoint[] = [], timeframe: string | number = '30D', fallbackPrice: number = 0) {
+export function aggregateHistoryByInterval(rawData: RawHistoryPoint[] = [], timeframe: string | number = '30D', fallbackPrice: number = 0): HistoryPoint[] {
   let tfStr = String(timeframe).toUpperCase();
   if (timeframe === 1) tfStr = '24H';
   if (timeframe === 7) tfStr = '7D';
@@ -400,7 +424,7 @@ export function aggregateHistoryByInterval(rawData: RawHistoryPoint[] = [], time
       .sort((a, b) => a.t - b.t)
     : [];
 
-  const buckets: Array<Record<string, unknown>> = [];
+  const buckets: HistoryPoint[] = [];
 
   for (let i = 0; i < numBuckets; i++) {
     const bucketStartMs = nowMs - (numBuckets - i) * stepMs;
@@ -475,7 +499,7 @@ export function aggregateHistoryByInterval(rawData: RawHistoryPoint[] = [], time
   const withSma7 = calculateMovingAverage(buckets, 7, 'price_sfl');
   const withSma30 = calculateMovingAverage(withSma7, 30, 'price_sfl');
 
-  return withSma30.map((item: Record<string, any>) => ({
+  return withSma30.map((item: HistoryPoint) => ({
     ...item,
     sma_7d_sfl: item.sma_7d,
     sma_30d_sfl: item.sma_30d
@@ -485,9 +509,9 @@ export function aggregateHistoryByInterval(rawData: RawHistoryPoint[] = [], time
 /**
  * Busca histórico da cotação do token $FLOWER por amostragem exata de período (24h, 7D, 30D, 90D)
  */
-export async function fetchTokenHistory(timeframe: string | number = '30D', currentPrice: number = 0.05) {
+export async function fetchTokenHistory(timeframe: string | number = '30D', currentPrice: number = 0.05): Promise<HistoryPoint[]> {
   let days = 30;
-  const tfStr = String(timeframe as any).toUpperCase();
+  const tfStr = String(timeframe).toUpperCase();
   if (tfStr === '24H' || tfStr === '1' || tfStr === '24') days = 1;
   else if (tfStr === '7D' || tfStr === '7') days = 7;
   else if (tfStr === '30D' || tfStr === '30') days = 30;
@@ -497,11 +521,11 @@ export async function fetchTokenHistory(timeframe: string | number = '30D', curr
   startDate.setDate(startDate.getDate() - days);
   const isoStartDate = startDate.toISOString();
 
-  let rawPoints: { timestamp?: string; day?: string; floor_sfl?: number; price_sfl?: number; floor_usd?: number; price_usd?: number; isInitialData?: boolean; t?: number; p?: number; volume?: number; [key: string]: unknown }[] = []; // timestamp?: string; day?: string; floor_sfl?: number; price_sfl?: number; floor_usd?: number; price_usd?: number; isInitialData?: boolean; t?: number; p?: number; volume?: number; [key: string]: unknown }[] = [];
+  let rawPoints: RawHistoryPoint[] = [];
 
   // 1. Tentar consulta no Supabase (Dados Globais)
   try {
-    const data = await fetchAllRows<any>((from, to) =>
+    const data = await fetchAllRows<TokenPriceHistory>((from, to) =>
       supabase
         .from('token_price_history')
         .select('*')
@@ -511,7 +535,10 @@ export async function fetchTokenHistory(timeframe: string | number = '30D', curr
     );
 
     if (data.length > 0) {
-      rawPoints = data;
+      rawPoints = data.map((d) => ({
+        timestamp: d.timestamp,
+        price_usd: Number(d.price_usd)
+      }));
     }
   } catch (err: unknown) {
     console.warn('[HistoryService] Supabase token_price_history indisponível:', (err as Error).message);
@@ -524,10 +551,10 @@ export async function fetchTokenHistory(timeframe: string | number = '30D', curr
       if (rawHourly) {
         const historyList = JSON.parse(rawHourly);
         if (Array.isArray(historyList) && historyList.length > 0) {
-          rawPoints = historyList.map((h: Record<string, any>) => ({
+          rawPoints = (historyList as HourlyHistoryEntry[]).map((h: HourlyHistoryEntry) => ({
             timestamp: h.timestamp || h.day,
             price_usd: Number(h.token_price_usd)
-          })).filter((h: Record<string, any>) => h.price_usd > 0);
+          })).filter((h) => (h.price_usd ?? 0) > 0);
         }
       }
     } catch (e: unknown) {
@@ -541,11 +568,11 @@ export async function fetchTokenHistory(timeframe: string | number = '30D', curr
 /**
  * Busca histórico de preços de um recurso por amostragem exata de período (24h, 7D, 30D, 90D)
  */
-export async function fetchResourceHistory(resourceId: string | number, timeframe: string | number = '30D', currentPriceSfl: number = 0) {
+export async function fetchResourceHistory(resourceId: string | number, timeframe: string | number = '30D', currentPriceSfl: number = 0): Promise<HistoryPoint[]> {
   if (!resourceId) return [];
 
   let days = 30;
-  const tfStr = String(timeframe as any).toUpperCase();
+  const tfStr = String(timeframe).toUpperCase();
   if (tfStr === '24H' || tfStr === '1' || tfStr === '24') days = 1;
   else if (tfStr === '7D' || tfStr === '7') days = 7;
   else if (tfStr === '30D' || tfStr === '30') days = 30;
@@ -555,23 +582,23 @@ export async function fetchResourceHistory(resourceId: string | number, timefram
   startDate.setDate(startDate.getDate() - days);
   const dateStr = startDate.toISOString().split('T')[0];
 
-  let rawPoints: { timestamp?: string; day?: string; floor_sfl?: number; price_sfl?: number; floor_usd?: number; price_usd?: number; isInitialData?: boolean; t?: number; p?: number; volume?: number; [key: string]: unknown }[] = []; // timestamp?: string; day?: string; floor_sfl?: number; price_sfl?: number; floor_usd?: number; price_usd?: number; isInitialData?: boolean; t?: number; p?: number; volume?: number; [key: string]: unknown }[] = [];
+  let rawPoints: RawHistoryPoint[] = [];
 
   // Se timeframe for 24h ou 7D, prioriza a tabela bruta resource_price_history com timestamps precisos
   if (days <= 7) {
     try {
-      const data = await fetchAllRows<any>((from, to) => 
+      const data = await fetchAllRows<ResourcePriceHistory>((from, to) => 
         supabase
           .from('resource_price_history')
           .select('*')
-          .eq('resource_id', resourceId as string)
+          .eq('resource_id', String(resourceId))
           .gte('timestamp', startDate.toISOString())
           .order('timestamp', { ascending: true })
           .range(from, to)
       );
 
       if (data && data.length > 0) {
-        rawPoints = data.map((d: Record<string, unknown>) => ({
+        rawPoints = data.map((d) => ({
           timestamp: String(d.timestamp ?? ''),
           price_sfl: Number(d.price_sfl),
           price_usd: Number(d.price_usd)
@@ -613,15 +640,16 @@ export async function fetchResourceHistory(resourceId: string | number, timefram
       const rawHourly = localStorage.getItem(HOURLY_HISTORY_KEY) || localStorage.getItem(DAILY_HISTORY_KEY);
       if (rawHourly) {
         const historyList = JSON.parse(rawHourly);
+        const resourceKey = String(resourceId);
         if (Array.isArray(historyList) && historyList.length > 0) {
-          rawPoints = historyList
-            .filter((h: Record<string, any>) => h.resources && h.resources[resourceId] !== undefined)
-            .map((h: Record<string, any>) => {
-              const pSfl = Number((h.resources as any)[resourceId]);
+          rawPoints = (historyList as HourlyHistoryEntry[])
+            .filter((h: HourlyHistoryEntry) => Boolean(h.resources && h.resources[resourceKey] !== undefined))
+            .map((h: HourlyHistoryEntry) => {
+              const pSfl = Number(h.resources?.[resourceKey] ?? 0);
               return {
                 timestamp: h.timestamp || h.day,
                 price_sfl: pSfl,
-                price_usd: (pSfl as number) * ((h.token_price_usd as number) || 0.05)
+                price_usd: pSfl * (Number(h.token_price_usd) || 0.05)
               };
             });
         }
@@ -733,7 +761,7 @@ export function recordNftSnapshot(tokenPriceUsd: number = 0.05, nftList: NftItem
     const localSnapshot = {
       timestamp: now.toISOString(),
       tokenPriceUsd: currentTokenUsd,
-      items: nftList.map((n: Record<string, any>) => ({
+      items: nftList.map((n: NftItem) => ({
         id: n.id,
         name: n.name,
         collection: n.collection || 'collectibles',
@@ -764,7 +792,7 @@ export function recordNftSnapshot(tokenPriceUsd: number = 0.05, nftList: NftItem
 /**
  * Busca histórico de Floor Price de um NFT específico no Supabase (com fallback local)
  */
-export async function fetchNftHistory(nftId: string | number, timeframe: string | number = '30D', currentFloorSfl: number = 0, nftName: string | number = '', nftCollection: string = '') {
+export async function fetchNftHistory(nftId: string | number, timeframe: string | number = '30D', currentFloorSfl: number = 0, nftName: string | number = '', nftCollection: string = ''): Promise<HistoryPoint[]> {
   if (nftId === undefined || nftId === null) return [];
 
   // Chave tripla: nft_id + name + collection (IDs colidem entre collectibles e wearables)
@@ -774,7 +802,7 @@ export async function fetchNftHistory(nftId: string | number, timeframe: string 
     : (String(nftName).includes('(Wearable)') ? 'wearables' : 'collectibles');
 
   let days = 30;
-  const tfStr = String(timeframe as any).toUpperCase();
+  const tfStr = String(timeframe).toUpperCase();
   if (tfStr === '24H' || tfStr === '1' || tfStr === '24') days = 1;
   else if (tfStr === '7D' || tfStr === '7') days = 7;
   else if (tfStr === '30D' || tfStr === '30') days = 30;
@@ -784,7 +812,7 @@ export async function fetchNftHistory(nftId: string | number, timeframe: string 
   startDate.setDate(startDate.getDate() - days);
   const dateStr = startDate.toISOString().split('T')[0];
 
-  let rawPoints: { timestamp?: string; day?: string; floor_sfl?: number; price_sfl?: number; floor_usd?: number; price_usd?: number; isInitialData?: boolean; t?: number; p?: number; volume?: number; [key: string]: unknown }[] = []; // timestamp?: string; day?: string; floor_sfl?: number; price_sfl?: number; floor_usd?: number; price_usd?: number; isInitialData?: boolean; t?: number; p?: number; volume?: number; [key: string]: unknown }[] = [];
+  let rawPoints: RawHistoryPoint[] = [];
 
   // Se timeframe for 24h ou 7D, prioriza tabela bruta nft_price_history
   if (days <= 7) {
@@ -866,7 +894,7 @@ export async function fetchNftHistory(nftId: string | number, timeframe: string 
     // (dados corrompidos de IDs de NFTs reciclados para itens diferentes no passado)
     const sanityMin = currentFloorSfl / 20;
     const sanityMax = currentFloorSfl * 20;
-    const sanityFiltered = rawPoints.filter((p: Record<string, any>) => {
+    const sanityFiltered = rawPoints.filter((p: RawHistoryPoint) => {
       const v = Number(p.floor_sfl || p.price_sfl || p.avg_floor_sfl || p.avg_price_sfl || 0);
       return v > 0 && v >= sanityMin && v <= sanityMax;
     });

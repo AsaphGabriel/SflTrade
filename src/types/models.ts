@@ -1,14 +1,21 @@
 export interface Transaction {
   id?: number | string;
-  timestamp?: string;
+  timestamp?: string | number;
+  created_at?: string | number;
   tipo: 'buy' | 'sell';
-  nome: string;
+  type?: string;
+  nome?: string;
   recurso?: string;
+  resource_id?: string;
   qty: number;
+  quantity?: number;
   unitPrice: number;
+  price_sfl?: number;
   totalPrice: number;
+  total_sfl?: number;
   cotacao_entrada_usd?: number;
   token_price_usd_at_purchase?: number;
+  flower_usd_rate?: number;
   total_price_usd?: number;
   total_usd?: number;
   isNft?: boolean;
@@ -25,7 +32,7 @@ export interface PortfolioItem {
   boost_text?: string;
   nft_id?: string | number | null;
   collection?: string;
-  image?: string;
+  image?: string | null;
   precoMedio?: number;
   precoMedioUsd?: number;
   cotacaoMediaFlowerUsd?: number;

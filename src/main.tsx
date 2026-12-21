@@ -1,6 +1,7 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App.jsx'
+import { debugLog } from './utils/logger'
 import './style.css'
 
 ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
@@ -18,7 +19,7 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!refreshing && hadController) {
       refreshing = true;
-      console.log('[PWA] Nova versao detectada. Atualizando aplicacao...');
+      debugLog('[PWA] Nova versao detectada. Atualizando aplicacao...');
       window.location.reload();
     }
   });
@@ -26,7 +27,7 @@ if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/SflTrade/sw.js', { scope: '/SflTrade/' })
       .then((registration: ServiceWorkerRegistration) => {
-        console.log('[PWA] Service Worker registrado com sucesso no escopo:', registration.scope);
+        debugLog('[PWA] Service Worker registrado com sucesso no escopo:', registration.scope);
         registration.update();
       })
       .catch((error: unknown) => {

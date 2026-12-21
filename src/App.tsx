@@ -9,9 +9,11 @@ import BottomNav from './components/BottomNav';
 import FarmDashboard from './components/FarmDashboard';
 import MarketMoversCards from './components/MarketMoversCards';
 import { MoverItem } from './utils/marketMath';
-import PriceChartModal from './components/PriceChartModal';
+import PriceChartModal, { ChartResourceTarget } from './components/PriceChartModal';
 import DonationModal from './components/DonationModal';
+import type { TransactionModalProps } from './components/TransactionModal';
 
+type ResourceModalMeta = NonNullable<TransactionModalProps['initialResourceMeta']>;
 
 const App = () => {
  const [activeTab, setActiveTab] = useState('home');
@@ -19,8 +21,8 @@ const App = () => {
  const [isSellModalOpen, setIsSellModalOpen] = useState(false);
  const [isDonationModalOpen, setIsDonationModalOpen] = useState(false);
  const [modalResource, setModalResource] = useState('');
- const [modalResourceMeta, setModalResourceMeta] = useState<MoverItem | null>(null);
- const [selectedChartResource, setSelectedChartResource] = useState<MoverItem | null>(null);
+ const [modalResourceMeta, setModalResourceMeta] = useState<ResourceModalMeta | null>(null);
+ const [selectedChartResource, setSelectedChartResource] = useState<ChartResourceTarget | null>(null);
  
  const [farmId, setFarmId] = useState(localStorage.getItem('sfl_farm_id') || '');
  const [apiKey, setApiKey] = useState(sessionStorage.getItem('sfl_api_key') || localStorage.getItem('sfl_api_key') || '');
@@ -112,15 +114,27 @@ const App = () => {
   if (farmId) searchFarm(farmId, keyStr, true);
  };
 
- const openBuy = (recurso: string = '', meta: { unitPrice?: number; qty?: number; nft_id?: string | number; boost_text?: string; isNft?: boolean; floor?: number; name?: string; resource?: string } | null = null) => {
+ const normalizeModalMeta = (meta: Record<string, unknown> | null = null): ResourceModalMeta | null => {
+  if (!meta) return null;
+  return {
+   unitPrice: typeof meta.unitPrice === 'number' ? meta.unitPrice : undefined,
+   qty: typeof meta.qty === 'number' ? meta.qty : undefined,
+   nft_id: typeof meta.nft_id === 'string' || typeof meta.nft_id === 'number' ? meta.nft_id : undefined,
+   boost_text: typeof meta.boost_text === 'string' ? meta.boost_text : undefined,
+   isNft: typeof meta.isNft === 'boolean' ? meta.isNft : undefined,
+   floor: typeof meta.floor === 'number' ? meta.floor : undefined
+  };
+ };
+
+ const openBuy = (recurso: string = '', meta: Record<string, unknown> | null = null) => {
   setModalResource(recurso);
-  setModalResourceMeta(meta as MoverItem);
+  setModalResourceMeta(normalizeModalMeta(meta));
   setIsBuyModalOpen(true);
  };
 
- const openSell = (recurso: string = '', meta: { unitPrice?: number; qty?: number; nft_id?: string | number; boost_text?: string; isNft?: boolean; floor?: number; name?: string; resource?: string } | null = null) => {
+ const openSell = (recurso: string = '', meta: Record<string, unknown> | null = null) => {
   setModalResource(recurso);
-  setModalResourceMeta(meta as MoverItem);
+  setModalResourceMeta(normalizeModalMeta(meta));
   setIsSellModalOpen(true);
  };
 
@@ -159,7 +173,7 @@ const App = () => {
      onRefresh={refreshData}
      onOpenBuy={() => openBuy()}
      onOpenSell={() => openSell()}
-     onSearchFarm={searchFarm as any}
+     onSearchFarm={searchFarm}
      updatedTimeText={updatedTimeText}
      savedFarmId={farmId}
      user={user}
@@ -175,7 +189,7 @@ const App = () => {
         transactions={transactions}
         currentLang={currentLang} 
         selectedCurrency={selectedCurrency}
-        onUpdateCustomAvgPrice={updateCustomAvgPrice as any}
+        onUpdateCustomAvgPrice={updateCustomAvgPrice}
         onUpdateTransactionPrice={updateTransactionPrice}
         onOpenSell={openSell} 
        />
@@ -185,7 +199,7 @@ const App = () => {
         currentLang={currentLang}
         activeCategory={activeMoversCategory}
         onCategoryChange={handleMoversCategoryChange}
-        onSelectResource={(res: string, meta: { unitPrice?: number; qty?: number; nft_id?: string | number; boost_text?: string; isNft?: boolean; floor?: number; name?: string; resource?: string } | null) => setSelectedChartResource(meta ? { ...meta, name: meta.name || meta.resource || res, resource: meta.resource || meta.name || res } : res as any)}
+        onSelectResource={(res: string, meta: MoverItem | null) => setSelectedChartResource(meta ? { ...meta, name: meta.name || res, resource: meta.name || res } : res)}
        />
        <ResourceGrid 
         data={marketData} 
@@ -218,9 +232,9 @@ const App = () => {
        setApiKey={setApiKey}
        onSaveProfile={handleSaveProfile}
        profileMsg={profileMsg}
-       searchFarm={searchFarm as any}
+       searchFarm={searchFarm}
        user={user}
-       syncCloud={syncCloud as any}
+       syncCloud={syncCloud}
        isSyncing={isSyncing}
        onOpenAuthModal={() => setIsAuthModalOpen(true)}
        onNavigateTab={setActiveTab}
@@ -242,9 +256,9 @@ const App = () => {
        setApiKey={setApiKey}
        onSaveProfile={handleSaveProfile}
        profileMsg={profileMsg}
-       searchFarm={searchFarm as any}
+       searchFarm={searchFarm}
        user={user}
-       syncCloud={syncCloud as any}
+       syncCloud={syncCloud}
        isSyncing={isSyncing}
        onOpenAuthModal={() => setIsAuthModalOpen(true)}
        onNavigateTab={setActiveTab}
@@ -290,7 +304,7 @@ const App = () => {
      onClose={() => setIsAuthModalOpen(false)}
      user={user}
      currentLang={currentLang}
-     onAuthChange={(updatedUser: { id: string; email?: string } | null) => setUser(updatedUser as any)}
+     onAuthChange={(updatedUser) => setUser(updatedUser)}
      onSyncCloud={syncCloud}
      isSyncing={isSyncing}
     />
@@ -298,7 +312,7 @@ const App = () => {
 
    {selectedChartResource && (
     <PriceChartModal
-     resourceId={selectedChartResource as unknown as { id: string | number; name: string; floor: number; boost_text?: string; isNft: boolean }}
+     resourceId={selectedChartResource}
      flowerPriceUsd={flowerPriceUsd}
      flowerPrice={flowerPrice}
      selectedCurrency={selectedCurrency}

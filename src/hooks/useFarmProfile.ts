@@ -1,12 +1,14 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { resolveFarmIdFromUsername, fetchFarmDataSmart } from '../services/api';
+import type { NormalizedFarmData, NormalizedFarmLand } from '../services/api';
 import { classifyFarmQuery, apiKeySchema } from '../utils/validation';
 
-export default function useFarmProfile(onFarmLoaded?: (land: Record<string, unknown>) => void) {
-  const [farmData, setFarmData] = useState(null);
+export default function useFarmProfile(onFarmLoaded?: (land: NormalizedFarmLand) => void) {
+  const [farmData, setFarmData] = useState<NormalizedFarmData | null>(null);
   const farmInitializedRef = useRef(false);
 
-  const searchFarm = useCallback(async (query: string | number, apiKeyOverride?: string | null, forceRefresh: boolean = false) => {
+  const searchFarm = useCallback(async (query?: string | number, apiKeyOverride?: string | null, forceRefresh: boolean = false) => {
+    if (query === undefined || query === null || String(query).trim() === '') return;
     const classified = classifyFarmQuery(query);
     if (!classified) {
       console.warn(`[FarmSearch] Consulta inválida rejeitada na fronteira Zod: '${query}'`);

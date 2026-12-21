@@ -22,9 +22,9 @@ self.addEventListener('activate', (event) => {
       return Promise.all(
         keys.map((key) => {
           if (key !== CACHE_NAME) {
-            console.log('[SW] Purgando cache antigo:', key);
             return caches.delete(key);
           }
+          return Promise.resolve(false);
         })
       );
     }).then(() => self.clients.claim())

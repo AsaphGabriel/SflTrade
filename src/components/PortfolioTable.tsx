@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { t } from '../i18n';
 import PositionDetailsModal from './PositionDetailsModal';
 import { handleImageError, getItemImageUrl } from '../utils/imageFallback';
+import type { Transaction } from '../types/models';
 
 function getItemIcon(itemName: string) {
  return getItemImageUrl(itemName);
@@ -59,9 +60,9 @@ export interface PortfolioPosition {
  precoMedioUsd?: number;
  custoTotal?: number;
  boost_text?: string;
- image?: string;
+ image?: string | null;
  collection?: string;
- nft_id?: string | number;
+ nft_id?: string | number | null;
  custoTotalUsd?: number;
  valorVendaLiquidoTotalUsd?: number;
  precoMedio?: number;
@@ -83,9 +84,9 @@ export interface PortfolioTableProps {
  onSetAlertLevel?: (name: string, val: string) => void;
  selectedCurrency?: string;
  onUpdateCustomAvgPrice?: (name: string, avgSfl: number | string | null, flowerUsdRate: number | string | null) => void;
- onUpdateTransactionPrice?: (txId: string, val: string | number) => Promise<boolean> | void;
+ onUpdateTransactionPrice?: (txId: number | string, val: string | number) => Promise<boolean> | void;
  onOpenSell?: (name?: string, meta?: Record<string, unknown> | null) => void;
- transactions?: { id: string; type: string; qty: number; totalPrice: number; unitPrice: number; }[];
+ transactions?: Transaction[];
  currentLang?: string;
 }
 
