@@ -26,3 +26,12 @@ yarn-error.log*
 # OS / Editor
 .DS_Store
 .vscode/scratch/
+
+# Caches locais do Supabase CLI e rascunhos/artefatos não-produtivos
+supabase/.temp/
+scratch/
+public_html/
+scratch_fiat_simulation.js
+test_collisions.js
+draft_plan.md
+dev.log
