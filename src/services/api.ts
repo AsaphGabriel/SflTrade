@@ -1,6 +1,7 @@
 import type { NftItem } from './historyService';
 // Key constants and default configuration
 import { getBumpkinLevel } from '../utils/bumpkinLevel';
+import { applyNftBoostOverride } from '../utils/nftBoostOverrides';
 
 const CACHE_PREFIX = 'sfl_cache_';
 const DEFAULT_TTL_MS = 10 * 60 * 1000; // 10 minutos de TTL para cache de contingência
@@ -421,7 +422,7 @@ export function buildNftIndex(list: NftItem[]) {
  * Garante que `floor` e `lastSalePrice` são sempre números válidos.
  */
 export async function fetchNftMarketData(forceRefresh: boolean = false) {
-  const cacheKey = 'nft_market_boosts';
+  const cacheKey = 'nft_market_boosts_v2';
   if (!forceRefresh) {
     const cached = getCachedData(cacheKey);
     // Invalida cache se os itens não tiverem floor populado (dados de versão antiga)
@@ -442,6 +443,7 @@ export async function fetchNftMarketData(forceRefresh: boolean = false) {
     const wearables = Array.isArray(data.wearables) ? data.wearables : [];
 
     const boostCollectibles: NftItem[] = collectibles
+      .map((item: Record<string, unknown>) => (item ? applyNftBoostOverride(item, 'collectibles') : item))
       .filter((item: Record<string, unknown>) => item && item.have_boost === 1 && item.name)
       .map((item: Record<string, unknown>): NftItem => ({
         ...item,
@@ -455,6 +457,7 @@ export async function fetchNftMarketData(forceRefresh: boolean = false) {
       }));
 
     const boostWearables: NftItem[] = wearables
+      .map((item: Record<string, unknown>) => (item ? applyNftBoostOverride(item, 'wearables') : item))
       .filter((item: Record<string, unknown>) => item && item.have_boost === 1 && item.name)
       .map((item: Record<string, unknown>): NftItem => {
         const rawName = String(item.name);

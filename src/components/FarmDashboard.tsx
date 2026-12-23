@@ -36,7 +36,7 @@ export function getItemCategory(name: string) {
   'blueberry', 'orange', 'eggplant', 'corn', 'banana', 'soybean', 
   'grape', 'rice', 'olive', 'tomato', 'lemon', 'barley', 'rhubarb', 
   'zucchini', 'yam', 'broccoli', 'pepper', 'onion', 'turnip', 'artichoke',
-  'duskberry', 'lunara', 'celestine'
+  'duskberry', 'lunara', 'celestine', 'crystal leaf'
  ].includes(n)) {
   return 'crops';
  }
@@ -51,7 +51,8 @@ export function getItemCategory(name: string) {
 
  // Animals
  if ([
-  'egg', 'honey', 'leather', 'wool', 'merino wool', 'feather', 'milk'
+  'egg', 'honey', 'leather', 'wool', 'merino wool', 'feather', 'milk',
+  'truffle', 'pig bristles'
  ].includes(n) || n.includes('milk') || n.includes('wool')) {
   return 'animals';
  }
@@ -60,7 +61,8 @@ export function getItemCategory(name: string) {
  if (n.includes('emblem') || [
   'ruffroot', 'chewed bone', 'heart leaf', 'moonfur', 'ribbon', 
   'dewberry', 'frost pebble', 'capsule bait', 'umbrella bait', 
-  'crimson baitfish', 'saltwort'
+  'crimson baitfish', 'saltwort', 'amber beetle', 'pink beetle',
+  'blue beetle', 'green beetle'
  ].includes(n)) {
   return 'emblems';
  }

@@ -24,7 +24,9 @@ const DADOS_PRECOS_INICIAIS = {
   "Sunflorian Emblem":0.0869, "Nightshade Emblem":0.067399, "Ruffroot":0.4173, 
   "Chewed Bone":0.4069, "Heart Leaf":0.4048, "Moonfur":3.799, "Ribbon":0.4094, 
   "Dewberry":0.445, "Wild Grass":0.4248, "Frost Pebble":0.4151, "Capsule Bait":0.01675, 
-  "Umbrella Bait":0.0254, "Crimson Baitfish":0.0404, "Saltwort":0.03836
+  "Umbrella Bait":0.0254, "Crimson Baitfish":0.0404, "Saltwort":0.03836,
+  "Truffle":0, "Crystal Leaf":0, "Amber Beetle":0, "Pink Beetle":0,
+  "Blue Beetle":0, "Green Beetle":0, "Pig Bristles":0
 };
 
 export default function useMarketPrices(user?: User | null) {

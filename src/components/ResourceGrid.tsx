@@ -15,7 +15,8 @@ const CATEGORIAS_MERCADO = [
       "Sunflower", "Potato", "Pumpkin", "Carrot", "Cabbage", "Beetroot",
       "Cauliflower", "Parsnip", "Eggplant", "Corn", "Radish", "Wheat",
       "Kale", "Barley", "Soybean", "Rice", "Tomato", "Zucchini", "Yam",
-      "Rhubarb", "Artichoke", "Onion", "Pepper", "Broccoli", "Turnip"
+      "Rhubarb", "Artichoke", "Onion", "Pepper", "Broccoli", "Turnip",
+      "Crystal Leaf"
     ]
   },
   {
@@ -30,7 +31,8 @@ const CATEGORIAS_MERCADO = [
     id: 'animals',
     titleKey: 'cat_animals',
     itens: [
-      "Egg", "Milk", "Wool", "Merino Wool", "Leather", "Feather", "Honey"
+      "Egg", "Milk", "Wool", "Merino Wool", "Leather", "Feather", "Honey",
+      "Truffle", "Pig Bristles"
     ]
   },
   {
@@ -47,7 +49,8 @@ const CATEGORIAS_MERCADO = [
       "Capsule Bait", "Chewed Bone", "Crimson Baitfish", "Umbrella Bait",
       "Bumpkin Emblem", "Goblin Emblem", "Nightshade Emblem",
       "Sunflorian Emblem", "Ruffroot", "Heart Leaf", "Moonfur",
-      "Ribbon", "Dewberry", "Frost Pebble", "Wild Grass", "Saltwort"
+      "Ribbon", "Dewberry", "Frost Pebble", "Wild Grass", "Saltwort",
+      "Amber Beetle", "Pink Beetle", "Blue Beetle", "Green Beetle"
     ]
   },
   {

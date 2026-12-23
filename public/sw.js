@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sfl-tracker-v1.10.0';
+const CACHE_NAME = 'sfl-tracker-v1.10.1';
 const ASSETS_TO_CACHE = [
   '/SflTrade/',
   '/SflTrade/index.html',
