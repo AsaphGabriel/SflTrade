@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sfl-tracker-v1.10.0-mxrm89rk';
+const CACHE_NAME = 'sfl-tracker-v1.10.0-my0eqe7h';
 const ASSETS_TO_CACHE = [
   '/SflTrade/',
   '/SflTrade/index.html',
@@ -22,9 +22,9 @@ self.addEventListener('activate', (event) => {
       return Promise.all(
         keys.map((key) => {
           if (key !== CACHE_NAME) {
-            console.log('[SW] Purgando cache antigo:', key);
             return caches.delete(key);
           }
+          return Promise.resolve(false);
         })
       );
     }).then(() => self.clients.claim())
